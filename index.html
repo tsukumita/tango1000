@@ -53,13 +53,44 @@ h1{font-size:28px;margin:8px 0 4px}
 .record-row .rec-meta{color:#bdbdbd;font-size:12px;text-align:right}
 .record-prev{background:#2a2a2a;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px}
 .result-record{text-align:center;font-size:17px;font-weight:800;color:#e8a33d;margin:10px 0;min-height:22px}
+
+.mode-row{display:flex;gap:10px}
+.mode-row .sub-btn{flex:1;margin-top:0;font-size:17px;font-weight:700;padding:16px 8px}
+.search-input{width:100%;background:#2a2a2a;color:#f5f5f5;border:1px solid #3a3a3a;border-radius:12px;padding:13px 14px;font-size:16px;margin-bottom:12px}
+.search-input::placeholder{color:#888}
+.wb-row{background:#2a2a2a;border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.wb-main{display:flex;align-items:center;gap:10px}
+.wb-word{font-size:19px;font-weight:800;word-break:break-word}
+.wb-pos{color:#bdbdbd;font-size:12px;white-space:nowrap}
+.wb-meaning{flex:1;text-align:right;font-size:15px}
+.wb-weak-mark{color:#e8a33d;font-size:14px}
+.icon-btn{background:#1e1e1e;color:#f5f5f5;border:1px solid #3a3a3a;border-radius:999px;padding:7px 11px;font-size:15px;cursor:pointer;white-space:nowrap}
+.icon-btn:disabled{color:#777;cursor:default}
+.icon-btn.active{border-color:#e8a33d;color:#e8a33d}
+.wb-detail{margin-top:10px;padding-top:10px;border-top:1px solid #3a3a3a;line-height:1.6}
+.wb-detail .example-ja{color:#bdbdbd}
+.wb-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.speak-row{display:flex;gap:8px;justify-content:center;margin:0 0 16px;flex-wrap:wrap}
+.slider-row{display:flex;align-items:center;gap:12px;margin:12px 0}
+.slider-row label{flex:0 0 86px;font-size:14px;color:#bdbdbd}
+.slider-row input[type=range]{flex:1;accent-color:#e8a33d}
+.slider-row .slider-val{flex:0 0 52px;text-align:right;font-weight:700;color:#e8a33d}
+.listen-controls{display:flex;gap:10px;justify-content:center;margin:16px 0}
+.listen-controls button{background:#2a2a2a;color:#f5f5f5;border:1px solid #3a3a3a;border-radius:999px;width:64px;height:64px;font-size:24px;cursor:pointer}
+.listen-controls button.main{background:#e8a33d;color:#111;border:none;width:76px;height:76px;font-size:30px;font-weight:800}
+.listen-controls button:disabled{color:#777;cursor:default}
+.listen-word{font-size:38px;font-weight:800;text-align:center;margin:14px 0 4px;word-break:break-word}
+.listen-meaning{text-align:center;font-size:19px;color:#e8a33d;font-weight:700;margin-bottom:12px}
+.listen-example{line-height:1.7;text-align:center}
+.listen-example-ja{color:#bdbdbd;text-align:center;line-height:1.6}
+.listen-progress{text-align:center;color:#bdbdbd;font-size:14px}
 </style>
 </head>
 <body>
 <div class="topbar"><button class="home-btn" id="home-btn">🏠 ホーム</button></div>
 <div class="wrap">
   <h1>🏆 TOEIC単語選手権</h1>
-  <p class="subtitle">英語→日本語の意味を4択で答える英単語トレーニング（v2026-12-24c）・全<span id="word-total">1000</span>語</p>
+  <p class="subtitle">英語→日本語の意味を4択で答える英単語トレーニング（v2026-12-24d）・全<span id="word-total">1000</span>語</p>
 
   <section id="screen-home">
     <div class="card">
@@ -87,6 +118,14 @@ h1{font-size:28px;margin:8px 0 4px}
       </div>
       <button class="big-btn" id="start-btn">スタート</button>
     </div>
+
+    <div class="card">
+      <h2>単語帳・リスニング</h2>
+      <div class="mode-row">
+        <button class="sub-btn" id="wordbook-btn">📖 単語帳</button>
+        <button class="sub-btn" id="listening-btn">🎧 リスニング</button>
+      </div>
+    </div>
     <div class="card">
       <h2>📊 記録</h2>
       <p class="note" id="home-record-title"></p>
@@ -112,12 +151,17 @@ h1{font-size:28px;margin:8px 0 4px}
     <div class="card">
       <div class="word" id="q-word"></div>
       <div class="pos" id="q-pos"></div>
+      <div class="speak-row"><button class="icon-btn" id="q-speak-btn">🔊 発音を聞く</button></div>
       <div id="choices"></div>
       <div class="feedback hidden" id="feedback">
         <div class="verdict" id="feedback-verdict"></div>
         <div id="feedback-meaning"></div>
         <div class="example" id="feedback-example"></div>
         <div class="example-ja" id="feedback-example-ja"></div>
+        <div class="speak-row" style="margin-top:12px">
+          <button class="icon-btn" id="fb-speak-word-btn">🔊 単語</button>
+          <button class="icon-btn" id="fb-speak-example-btn">🔊 例文</button>
+        </div>
         <button class="big-btn" id="next-btn">次の問題へ</button>
       </div>
     </div>
@@ -142,6 +186,86 @@ h1{font-size:28px;margin:8px 0 4px}
       <button class="sub-btn" id="records-home-btn">ホームに戻る</button>
     </div>
   </section>
+
+  <section id="screen-wordbook" class="hidden">
+    <div class="card">
+      <h2>📖 単語帳</h2>
+      <div class="chip-row" id="wb-level-chips">
+        <button class="chip selected" data-level="all">全て</button>
+        <button class="chip" data-level="600">600点</button>
+        <button class="chip" data-level="730">730点</button>
+        <button class="chip" data-level="860">860点</button>
+        <button class="chip" data-level="990">990点</button>
+      </div>
+      <p></p>
+      <input class="search-input" id="wb-search" type="search" placeholder="単語・意味で検索">
+      <p class="note" id="wb-count"></p>
+      <div id="wb-list"></div>
+      <button class="sub-btn hidden" id="wb-more-btn">もっと見る</button>
+      <button class="sub-btn" id="wordbook-home-btn">ホームに戻る</button>
+    </div>
+  </section>
+
+  <section id="screen-listening" class="hidden">
+    <div class="card">
+      <h2>🎧 リスニング</h2>
+      <p class="note hidden" id="listen-unsupported">このブラウザでは音声読み上げが使えないため、リスニング再生はできません。</p>
+      <h3>レベル</h3>
+      <div class="chip-row" id="listen-level-chips">
+        <button class="chip selected" data-level="all">全レベル</button>
+        <button class="chip" data-level="600">600点</button>
+        <button class="chip" data-level="730">730点</button>
+        <button class="chip" data-level="860">860点</button>
+        <button class="chip" data-level="990">990点</button>
+      </div>
+      <h3>再生範囲</h3>
+      <div class="chip-row" id="listen-range-chips">
+        <button class="chip selected" data-range="all">全再生</button>
+        <button class="chip" data-range="section">Section単位</button>
+        <button class="chip" data-range="weak">苦手単語のみ</button>
+      </div>
+      <div id="listen-section-wrap" class="hidden">
+        <h3>Section（100語ごと）</h3>
+        <div class="chip-row" id="listen-section-chips"></div>
+      </div>
+      <h3>再生パターン</h3>
+      <div class="chip-row" id="listen-pattern-chips">
+        <button class="chip selected" data-pattern="word-example">単語＋例文</button>
+        <button class="chip" data-pattern="word">単語のみ</button>
+        <button class="chip" data-pattern="example">例文のみ</button>
+      </div>
+      <h3>オプション</h3>
+      <div class="chip-row">
+        <button class="chip" id="listen-shuffle-btn">🔀 シャッフル</button>
+        <button class="chip selected" id="listen-meaning-btn">意味を表示</button>
+      </div>
+      <div class="slider-row">
+        <label for="listen-rate">再生速度</label>
+        <input type="range" id="listen-rate" min="0.7" max="1.3" step="0.1" value="0.9">
+        <span class="slider-val" id="listen-rate-val">0.9x</span>
+      </div>
+      <div class="slider-row">
+        <label for="listen-gap">単語間の間隔</label>
+        <input type="range" id="listen-gap" min="0" max="3" step="0.5" value="1">
+        <span class="slider-val" id="listen-gap-val">1秒</span>
+      </div>
+      <p class="note" id="listen-count"></p>
+    </div>
+    <div class="card">
+      <p class="listen-progress" id="listen-progress">再生ボタンを押すと始まります</p>
+      <div class="listen-word" id="listen-word"></div>
+      <div class="pos" id="listen-pos"></div>
+      <div class="listen-meaning" id="listen-meaning"></div>
+      <p class="listen-example" id="listen-example"></p>
+      <p class="listen-example-ja" id="listen-example-ja"></p>
+      <div class="listen-controls">
+        <button id="listen-prev-btn" aria-label="前へ">⏮</button>
+        <button class="main" id="listen-play-btn" aria-label="再生">▶</button>
+        <button id="listen-next-btn" aria-label="次へ">⏭</button>
+      </div>
+      <button class="sub-btn" id="listening-home-btn">ホームに戻る</button>
+    </div>
+  </section>
 </div>
 <script>
 "use strict";
@@ -161,6 +285,17 @@ let session = null;
 let timerId = null;
 let questionStartedAt = 0;
 let timeLeftMs = TIME_LIMIT_MS;
+
+let wbLevel = "all";
+let wbQuery = "";
+let wbShown = 50;
+const wbOpen = {};
+const listen = {
+  level: "all", range: "all", section: 0, pattern: "word-example",
+  shuffleOn: false, showMeaning: true,
+  list: [], index: 0, playing: false, paused: false, started: false,
+  token: 0, gapTimer: null, pendingNext: false
+};
 
 function $(id) { return document.getElementById(id); }
 function shuffle(arr) {
@@ -358,7 +493,9 @@ function makeQuestions(words) {
   return words.map(w => ({ word: w, choices: buildChoices(w) }));
 }
 function showScreen(name) {
-  ["home", "quiz", "result", "records"].forEach(n => {
+  if (name !== "listening") stopListening();
+  stopSpeech();
+  ["home", "quiz", "result", "records", "wordbook", "listening"].forEach(n => {
     $("screen-" + n).classList.toggle("hidden", n !== name);
   });
 }
@@ -374,6 +511,7 @@ function refreshHome() {
   $("stat-streak").textContent = String(s.streak || 0);
   $("word-total").textContent = String(WORDS.length);
   renderHomeRecords();
+  if ($("listen-count")) updateListenPreview();
 }
 function goHome() {
   stopTimer();
@@ -431,6 +569,7 @@ function updateTimerBar() {
   $("timer-bar").style.width = Math.max(0, Math.min(100, 100 * timeLeftMs / TIME_LIMIT_MS)) + "%";
 }
 function renderQuestion() {
+  stopSpeech();
   const q = session.questions[session.index];
   $("q-progress").textContent = (session.index + 1) + " / " + session.questions.length;
   $("q-score").textContent = String(session.score);
@@ -538,6 +677,323 @@ function bindChips(containerId, attr, onPick) {
     });
   }
 }
+
+// ---------- 発音（Web Speech API） ----------
+function speechAvailable() {
+  return typeof window !== "undefined" && "speechSynthesis" in window &&
+    typeof SpeechSynthesisUtterance !== "undefined";
+}
+function pickEnglishVoice() {
+  if (!speechAvailable()) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  return voices.find(v => /^en[-_]US/i.test(v.lang)) ||
+    voices.find(v => /^en/i.test(v.lang)) || null;
+}
+function makeUtterance(text, rate) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  const voice = pickEnglishVoice();
+  if (voice) u.voice = voice;
+  u.rate = rate || 0.9;
+  return u;
+}
+function stopSpeech() {
+  if (speechAvailable()) window.speechSynthesis.cancel();
+}
+function speakText(text, rate) {
+  if (!speechAvailable() || !text) return false;
+  stopSpeech();
+  window.speechSynthesis.speak(makeUtterance(text, rate || 0.9));
+  return true;
+}
+function currentQuizWord() {
+  return session && session.questions[session.index]
+    ? session.questions[session.index].word : null;
+}
+
+// ---------- 単語帳 ----------
+function wordbookFiltered() {
+  const q = wbQuery.trim().toLowerCase();
+  return WORDS.filter(w => {
+    if (wbLevel !== "all" && String(w.level) !== String(wbLevel)) return false;
+    if (!q) return true;
+    return w.word.toLowerCase().includes(q) || w.meaning.includes(q) ||
+      (w.exampleJa || "").includes(q);
+  });
+}
+function renderWordbook() {
+  const list = wordbookFiltered();
+  const weak = loadWeak();
+  const shown = list.slice(0, wbShown);
+  $("wb-count").textContent = list.length + "語中 " + shown.length + "語を表示中" +
+    (wbQuery ? "（検索: " + wbQuery + "）" : "");
+  $("wb-list").innerHTML = shown.map(w => {
+    const key = w.word.toLowerCase();
+    const isWeak = !!weak[key];
+    const open = !!wbOpen[key];
+    let html = '<div class="wb-row" data-word="' + escapeHtml(key) + '">' +
+      '<div class="wb-main"><span class="wb-word">' + escapeHtml(w.word) + '</span>' +
+      '<span class="wb-pos">' + escapeHtml(POS_LABEL[w.pos] || w.pos) + '・' + w.level + '点</span>' +
+      (isWeak ? '<span class="wb-weak-mark">🎯苦手</span>' : '') +
+      '<span class="wb-meaning">' + escapeHtml(w.meaning) + '</span>' +
+      '<button class="icon-btn" data-action="speak" data-word="' + escapeHtml(key) + '">🔊</button></div>';
+    if (open) {
+      html += '<div class="wb-detail"><div>' + escapeHtml(w.example || "") + '</div>' +
+        '<div class="example-ja">' + escapeHtml(w.exampleJa || "") + '</div>' +
+        '<div class="wb-actions">' +
+        '<button class="icon-btn" data-action="speak-example" data-word="' + escapeHtml(key) + '">🔊 例文</button>' +
+        '<button class="icon-btn' + (isWeak ? ' active' : '') + '" data-action="toggle-weak" data-word="' + escapeHtml(key) + '">' +
+        (isWeak ? '🎯 苦手から外す' : '🎯 苦手に追加') + '</button></div></div>';
+    }
+    return html + '</div>';
+  }).join("") || '<p class="note">該当する単語がありません。</p>';
+  const more = $("wb-more-btn");
+  if (list.length > wbShown) {
+    more.classList.remove("hidden");
+    more.textContent = "もっと見る（残り" + (list.length - wbShown) + "語）";
+  } else {
+    more.classList.add("hidden");
+  }
+}
+function findWord(key) {
+  return WORDS.find(w => w.word.toLowerCase() === key) || null;
+}
+function onWordbookClick(e) {
+  const btn = e.target.closest ? e.target.closest("[data-action]") : null;
+  if (btn) {
+    const w = findWord(btn.dataset.word);
+    if (!w) return;
+    if (btn.dataset.action === "speak") speakText(w.word, 0.9);
+    else if (btn.dataset.action === "speak-example") speakText(w.example, 0.9);
+    else if (btn.dataset.action === "toggle-weak") {
+      const weak = loadWeak();
+      const key = w.word.toLowerCase();
+      if (weak[key]) delete weak[key];
+      else weak[key] = Object.assign({}, w, { wrong: 0, correctStreak: 0, manual: true });
+      saveWeak(weak);
+      renderWordbook();
+    }
+    return;
+  }
+  const row = e.target.closest ? e.target.closest(".wb-row") : null;
+  if (row) {
+    const key = row.dataset.word;
+    wbOpen[key] = !wbOpen[key];
+    renderWordbook();
+  }
+}
+function openWordbook() {
+  stopTimer();
+  wbShown = 50;
+  renderWordbook();
+  showScreen("wordbook");
+}
+
+// ---------- リスニング ----------
+function listenPool() {
+  if (listen.range === "weak") {
+    return Object.values(loadWeak()).filter(w =>
+      listen.level === "all" || String(w.level) === String(listen.level));
+  }
+  const pool = listen.level === "all" ? WORDS.slice()
+    : WORDS.filter(w => String(w.level) === String(listen.level));
+  if (listen.range === "section") {
+    return pool.slice(listen.section * 100, listen.section * 100 + 100);
+  }
+  return pool;
+}
+function listenSectionCount() {
+  const pool = listen.level === "all" ? WORDS
+    : WORDS.filter(w => String(w.level) === String(listen.level));
+  return Math.max(1, Math.ceil(pool.length / 100));
+}
+function renderListenSections() {
+  const wrap = $("listen-section-wrap");
+  if (listen.range !== "section") { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  const n = listenSectionCount();
+  if (listen.section >= n) listen.section = 0;
+  const box = $("listen-section-chips");
+  box.innerHTML = "";
+  for (let i = 0; i < n; i++) {
+    const btn = document.createElement("button");
+    btn.className = "chip" + (i === listen.section ? " selected" : "");
+    btn.textContent = "Section " + (i + 1) + "（" + (i * 100 + 1) + "〜" + Math.min((i + 1) * 100, listen.level === "all" ? WORDS.length : WORDS.filter(w => String(w.level) === String(listen.level)).length) + "語目）";
+    btn.dataset.section = String(i);
+    btn.addEventListener("click", () => {
+      listen.section = i;
+      renderListenSections();
+      resetListening();
+    });
+    box.appendChild(btn);
+  }
+}
+function updateListenPreview() {
+  renderListenSections();
+  const pool = listenPool();
+  const ok = speechAvailable();
+  $("listen-unsupported").classList.toggle("hidden", ok);
+  let msg;
+  if (listen.range === "weak" && pool.length === 0) {
+    msg = "苦手単語がまだありません。選手権で間違えた単語や、単語帳で🎯追加した単語がここに入ります。";
+  } else {
+    msg = "再生対象: " + pool.length + "語" + (listen.shuffleOn ? "（シャッフル）" : "");
+  }
+  $("listen-count").textContent = msg;
+  $("listen-play-btn").disabled = !ok || pool.length === 0;
+  $("listen-prev-btn").disabled = !ok || pool.length === 0;
+  $("listen-next-btn").disabled = !ok || pool.length === 0;
+}
+function renderListenCurrent() {
+  const w = listen.list[listen.index];
+  if (!w) {
+    $("listen-progress").textContent = listen.started ? "再生が終わりました" : "再生ボタンを押すと始まります";
+    $("listen-word").textContent = "";
+    $("listen-pos").textContent = "";
+    $("listen-meaning").textContent = "";
+    $("listen-example").textContent = "";
+    $("listen-example-ja").textContent = "";
+    return;
+  }
+  $("listen-progress").textContent = (listen.index + 1) + " / " + listen.list.length + "語目";
+  $("listen-word").textContent = w.word;
+  $("listen-pos").textContent = (POS_LABEL[w.pos] || w.pos) + " ・ " + w.level + "点レベル";
+  $("listen-meaning").textContent = listen.showMeaning ? w.meaning : "";
+  $("listen-example").textContent = w.example || "";
+  $("listen-example-ja").textContent = listen.showMeaning ? (w.exampleJa || "") : "";
+}
+function updateListenPlayBtn() {
+  $("listen-play-btn").textContent = listen.playing && !listen.paused ? "⏸" : "▶";
+}
+function clearListenGap() {
+  if (listen.gapTimer !== null) { clearTimeout(listen.gapTimer); listen.gapTimer = null; }
+}
+function stopListening() {
+  listen.token += 1;
+  listen.playing = false;
+  listen.paused = false;
+  listen.pendingNext = false;
+  clearListenGap();
+  stopSpeech();
+  if ($("listen-play-btn")) updateListenPlayBtn();
+}
+function resetListening() {
+  stopListening();
+  listen.list = [];
+  listen.index = 0;
+  listen.started = false;
+  updateListenPreview();
+  renderListenCurrent();
+  updateListenPlayBtn();
+}
+function listenRate() { return parseFloat($("listen-rate").value) || 0.9; }
+function listenGapMs() { return Math.round((parseFloat($("listen-gap").value) || 0) * 1000); }
+function speakListenCurrent() {
+  const w = listen.list[listen.index];
+  if (!w) { finishListening(); return; }
+  renderListenCurrent();
+  const token = ++listen.token;
+  const texts = listen.pattern === "word" ? [w.word]
+    : listen.pattern === "example" ? [w.example]
+    : [w.word, w.example];
+  let i = 0;
+  const speakNext = () => {
+    if (token !== listen.token || !listen.playing) return;
+    if (i >= texts.length) {
+      listen.pendingNext = true;
+      listen.gapTimer = setTimeout(() => {
+        listen.gapTimer = null;
+        listen.pendingNext = false;
+        if (token !== listen.token || !listen.playing) return;
+        listen.index += 1;
+        if (listen.index >= listen.list.length) finishListening();
+        else speakListenCurrent();
+      }, listenGapMs());
+      return;
+    }
+    const u = makeUtterance(texts[i], listenRate());
+    i += 1;
+    u.onend = speakNext;
+    u.onerror = (e) => {
+      if (e && (e.error === "interrupted" || e.error === "canceled")) return;
+      speakNext();
+    };
+    window.speechSynthesis.speak(u);
+  };
+  speakNext();
+}
+function finishListening() {
+  listen.playing = false;
+  listen.paused = false;
+  listen.index = listen.list.length;
+  renderListenCurrent();
+  listen.started = false;
+  updateListenPlayBtn();
+}
+function toggleListenPlay() {
+  if (!speechAvailable()) return;
+  if (listen.playing && !listen.paused) {
+    listen.paused = true;
+    window.speechSynthesis.pause();
+    if (listen.gapTimer !== null) { clearListenGap(); }
+    updateListenPlayBtn();
+    return;
+  }
+  if (listen.playing && listen.paused) {
+    listen.paused = false;
+    window.speechSynthesis.resume();
+    if (listen.pendingNext && listen.gapTimer === null) {
+      const token = listen.token;
+      listen.gapTimer = setTimeout(() => {
+        listen.gapTimer = null;
+        listen.pendingNext = false;
+        if (token !== listen.token || !listen.playing) return;
+        listen.index += 1;
+        if (listen.index >= listen.list.length) finishListening();
+        else speakListenCurrent();
+      }, listenGapMs());
+    }
+    updateListenPlayBtn();
+    return;
+  }
+  const pool = listenPool();
+  if (!pool.length) { updateListenPreview(); return; }
+  listen.list = listen.shuffleOn ? shuffle(pool) : pool.slice();
+  listen.index = 0;
+  listen.playing = true;
+  listen.paused = false;
+  listen.started = true;
+  updateListenPlayBtn();
+  speakListenCurrent();
+}
+function stepListening(delta) {
+  if (!listen.list.length) {
+    const pool = listenPool();
+    if (!pool.length) return;
+    listen.list = listen.shuffleOn ? shuffle(pool) : pool.slice();
+    listen.index = 0;
+    listen.started = true;
+    renderListenCurrent();
+    return;
+  }
+  const wasPlaying = listen.playing;
+  stopListening();
+  listen.index = Math.max(0, Math.min(listen.list.length - 1, listen.index + delta));
+  listen.started = true;
+  renderListenCurrent();
+  if (wasPlaying) {
+    listen.playing = true;
+    listen.paused = false;
+    updateListenPlayBtn();
+    speakListenCurrent();
+  }
+}
+function openListening() {
+  stopTimer();
+  resetListening();
+  showScreen("listening");
+}
+
 function init() {
   bindChips("level-chips", "level", v => { selectedLevel = v; renderHomeRecords(); });
   bindChips("count-chips", "count", v => { selectedCount = parseInt(v, 10); renderHomeRecords(); });
@@ -550,6 +1006,57 @@ function init() {
   $("result-home-btn").addEventListener("click", goHome);
   $("records-btn").addEventListener("click", openRecords);
   $("records-home-btn").addEventListener("click", goHome);
+  $("wordbook-btn").addEventListener("click", openWordbook);
+  $("listening-btn").addEventListener("click", openListening);
+  $("wordbook-home-btn").addEventListener("click", goHome);
+  $("listening-home-btn").addEventListener("click", goHome);
+  bindChips("wb-level-chips", "level", v => { wbLevel = v; wbShown = 50; renderWordbook(); });
+  $("wb-search").addEventListener("input", e => { wbQuery = e.target.value; wbShown = 50; renderWordbook(); });
+  $("wb-more-btn").addEventListener("click", () => { wbShown += 50; renderWordbook(); });
+  $("wb-list").addEventListener("click", onWordbookClick);
+  bindChips("listen-level-chips", "level", v => { listen.level = v; listen.section = 0; resetListening(); });
+  bindChips("listen-range-chips", "range", v => { listen.range = v; listen.section = 0; resetListening(); });
+  bindChips("listen-pattern-chips", "pattern", v => { listen.pattern = v; });
+  $("listen-shuffle-btn").addEventListener("click", () => {
+    listen.shuffleOn = !listen.shuffleOn;
+    $("listen-shuffle-btn").classList.toggle("selected", listen.shuffleOn);
+    resetListening();
+  });
+  $("listen-meaning-btn").addEventListener("click", () => {
+    listen.showMeaning = !listen.showMeaning;
+    $("listen-meaning-btn").classList.toggle("selected", listen.showMeaning);
+    renderListenCurrent();
+  });
+  $("listen-rate").addEventListener("input", e => {
+    $("listen-rate-val").textContent = parseFloat(e.target.value).toFixed(1) + "x";
+  });
+  $("listen-gap").addEventListener("input", e => {
+    $("listen-gap-val").textContent = e.target.value + "秒";
+  });
+  $("listen-play-btn").addEventListener("click", toggleListenPlay);
+  $("listen-prev-btn").addEventListener("click", () => stepListening(-1));
+  $("listen-next-btn").addEventListener("click", () => stepListening(1));
+  $("q-speak-btn").addEventListener("click", () => {
+    const w = currentQuizWord();
+    if (w) speakText(w.word, 0.9);
+  });
+  $("fb-speak-word-btn").addEventListener("click", () => {
+    const w = currentQuizWord();
+    if (w) speakText(w.word, 0.9);
+  });
+  $("fb-speak-example-btn").addEventListener("click", () => {
+    const w = currentQuizWord();
+    if (w) speakText(w.example, 0.9);
+  });
+  if (!speechAvailable()) {
+    ["q-speak-btn", "fb-speak-word-btn", "fb-speak-example-btn"].forEach(id => {
+      $(id).disabled = true;
+      $(id).title = "このブラウザでは音声読み上げが使えません";
+    });
+  }
+  if (speechAvailable() && window.speechSynthesis.onvoiceschanged !== undefined) {
+    window.speechSynthesis.onvoiceschanged = function () {};
+  }
   refreshHome();
   showScreen("home");
 }
