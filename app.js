@@ -1,2352 +1,413 @@
-const MODEL_NAME = "gemini-3.5-flash-lite";
-const FALLBACK_MODEL_NAME = "gemini-3.1-flash-lite";
-// 503・429・500系（混雑・一時障害）の自動リトライ待ち時間（ミリ秒）
-const API_RETRY_DELAYS_MS = [2000, 4000, 8000];
-const STORAGE_API_KEY = "exam_maker_gemini_api_key_v1";
-const STORAGE_BEST_SCORE = "exam_maker_best_score_v1";
-const STORAGE_WEAKNESS = "exam_maker_weakness_v1";
-const STORAGE_GENERATION_TIMING = "exam_maker_generation_timing_v1";
-const WEAKNESS_MAX_RECORDS = 200;
+"use strict";
+const WORDS = [{"example": "I have an appointment with a client at ten.", "exampleJa": "私は10時に顧客と会う約束があります。", "meaning": "予約・約束", "pos": "noun", "word": "appointment", "level": 600}, {"example": "We need to stay within the budget this month.", "exampleJa": "今月は予算内に収める必要があります。", "meaning": "予算", "pos": "noun", "word": "budget", "level": 600}, {"example": "Our client asked for a new estimate.", "exampleJa": "取引先が新しい見積もりを求めました。", "meaning": "顧客・取引先", "pos": "noun", "word": "client", "level": 600}, {"example": "The conference will be held in Tokyo.", "exampleJa": "その会議は東京で開かれます。", "meaning": "会議", "pos": "noun", "word": "conference", "level": 600}, {"example": "The deadline for this report is Friday.", "exampleJa": "この報告書の締め切りは金曜日です。", "meaning": "締め切り", "pos": "noun", "word": "deadline", "level": 600}, {"example": "She works in the sales department.", "exampleJa": "彼女は営業部で働いています。", "meaning": "部門・部", "pos": "noun", "word": "department", "level": 600}, {"example": "Each employee received a new ID card.", "exampleJa": "各従業員が新しいIDカードを受け取りました。", "meaning": "従業員", "pos": "noun", "word": "employee", "level": 600}, {"example": "The office bought new computer equipment.", "exampleJa": "その事務所は新しいコンピューター機器を買いました。", "meaning": "設備・機器", "pos": "noun", "word": "equipment", "level": 600}, {"example": "Travel is our biggest expense.", "exampleJa": "旅費が私たちの最大の経費です。", "meaning": "経費・出費", "pos": "noun", "word": "expense", "level": 600}, {"example": "The new facility opened last week.", "exampleJa": "新しい施設が先週オープンしました。", "meaning": "施設", "pos": "noun", "word": "facility", "level": 600}, {"example": "Please send the invoice by email.", "exampleJa": "請求書をメールで送ってください。", "meaning": "請求書", "pos": "noun", "word": "invoice", "level": 600}, {"example": "My manager approved the plan.", "exampleJa": "私の上司がその計画を承認しました。", "meaning": "管理者・部長", "pos": "noun", "word": "manager", "level": 600}, {"example": "The meeting starts at three o'clock.", "exampleJa": "会議は3時に始まります。", "meaning": "会議・打ち合わせ", "pos": "noun", "word": "meeting", "level": 600}, {"example": "He accepted our offer yesterday.", "exampleJa": "彼は昨日、私たちの提案を受け入れました。", "meaning": "提案・申し出", "pos": "noun", "word": "offer", "level": 600}, {"example": "This is a good opportunity to learn.", "exampleJa": "これは学ぶ良い機会です。", "meaning": "機会", "pos": "noun", "word": "opportunity", "level": 600}, {"example": "Our company policy changed in April.", "exampleJa": "当社の方針は4月に変わりました。", "meaning": "方針・規則", "pos": "noun", "word": "policy", "level": 600}, {"example": "She applied for a manager position.", "exampleJa": "彼女は管理職の職位に応募しました。", "meaning": "職位・役職", "pos": "noun", "word": "position", "level": 600}, {"example": "The price of this printer is low.", "exampleJa": "このプリンターの価格は安いです。", "meaning": "価格", "pos": "noun", "word": "price", "level": 600}, {"example": "This product sells well online.", "exampleJa": "この製品はネットでよく売れます。", "meaning": "製品", "pos": "noun", "word": "product", "level": 600}, {"example": "Our project will finish in June.", "exampleJa": "私たちの事業は6月に終わります。", "meaning": "計画・事業", "pos": "noun", "word": "project", "level": 600}, {"example": "Please read the sales report.", "exampleJa": "営業報告書を読んでください。", "meaning": "報告書", "pos": "noun", "word": "report", "level": 600}, {"example": "I made a reservation for two nights.", "exampleJa": "私は2泊分の予約をしました。", "meaning": "予約", "pos": "noun", "word": "reservation", "level": 600}, {"example": "Check your schedule for tomorrow.", "exampleJa": "明日の予定を確認してください。", "meaning": "予定・日程", "pos": "noun", "word": "schedule", "level": 600}, {"example": "This hotel is known for good service.", "exampleJa": "このホテルは良いサービスで知られています。", "meaning": "サービス・接客", "pos": "noun", "word": "service", "level": 600}, {"example": "All staff must attend the training.", "exampleJa": "全職員が研修に出席しなければなりません。", "meaning": "職員・スタッフ", "pos": "noun", "word": "staff", "level": 600}, {"example": "We changed our supplier last year.", "exampleJa": "私たちは昨年、仕入先を変更しました。", "meaning": "供給業者・仕入先", "pos": "noun", "word": "supplier", "level": 600}, {"example": "Customers answered a short survey.", "exampleJa": "顧客が短いアンケートに答えました。", "meaning": "調査・アンケート", "pos": "noun", "word": "survey", "level": 600}, {"example": "New workers receive two weeks of training.", "exampleJa": "新入社員は2週間の研修を受けます。", "meaning": "研修・訓練", "pos": "noun", "word": "training", "level": 600}, {"example": "A customer asked about the warranty.", "exampleJa": "ある客が保証について尋ねました。", "meaning": "顧客・客", "pos": "noun", "word": "customer", "level": 600}, {"example": "Delivery will take three days.", "exampleJa": "配達には3日かかります。", "meaning": "配達・納品", "pos": "noun", "word": "delivery", "level": 600}, {"example": "You can apply for the job online.", "exampleJa": "その仕事にはネットで申し込めます。", "meaning": "申し込む・申請する", "pos": "verb", "word": "apply", "level": 600}, {"example": "I will arrange a taxi for you.", "exampleJa": "あなたのためにタクシーを手配します。", "meaning": "手配する・整える", "pos": "verb", "word": "arrange", "level": 600}, {"example": "Many people attended the seminar.", "exampleJa": "多くの人がセミナーに出席しました。", "meaning": "出席する", "pos": "verb", "word": "attend", "level": 600}, {"example": "We had to cancel the meeting.", "exampleJa": "私たちは会議を取り消さなければなりませんでした。", "meaning": "取り消す", "pos": "verb", "word": "cancel", "level": 600}, {"example": "Please complete this form today.", "exampleJa": "今日この用紙に記入を完了してください。", "meaning": "完了する", "pos": "verb", "word": "complete", "level": 600}, {"example": "Please confirm your reservation by phone.", "exampleJa": "電話で予約を確認してください。", "meaning": "確認する", "pos": "verb", "word": "confirm", "level": 600}, {"example": "Contact me if you have questions.", "exampleJa": "質問があれば私に連絡してください。", "meaning": "連絡する", "pos": "verb", "word": "contact", "level": 600}, {"example": "We decided to open a new store.", "exampleJa": "私たちは新しい店を開くことに決めました。", "meaning": "決める", "pos": "verb", "word": "decide", "level": 600}, {"example": "They deliver packages every morning.", "exampleJa": "彼らは毎朝荷物を配達します。", "meaning": "配達する・届ける", "pos": "verb", "word": "deliver", "level": 600}, {"example": "Our team developed a new app.", "exampleJa": "私たちのチームは新しいアプリを開発しました。", "meaning": "開発する", "pos": "verb", "word": "develop", "level": 600}, {"example": "The factory employs 200 people.", "exampleJa": "その工場は200人を雇用しています。", "meaning": "雇用する", "pos": "verb", "word": "employ", "level": 600}, {"example": "Sales increased last month.", "exampleJa": "先月、売上が増えました。", "meaning": "増える・増やす", "pos": "verb", "word": "increase", "level": 600}, {"example": "Please inform us of any changes.", "exampleJa": "変更があれば私たちに知らせてください。", "meaning": "知らせる", "pos": "verb", "word": "inform", "level": 600}, {"example": "Let me introduce our new product.", "exampleJa": "私たちの新製品をご紹介します。", "meaning": "紹介する・導入する", "pos": "verb", "word": "introduce", "level": 600}, {"example": "We invited clients to the event.", "exampleJa": "私たちは顧客を行事に招待しました。", "meaning": "招待する", "pos": "verb", "word": "invite", "level": 600}, {"example": "She manages a small hotel.", "exampleJa": "彼女は小さなホテルを経営しています。", "meaning": "管理する・経営する", "pos": "verb", "word": "manage", "level": 600}, {"example": "Please prepare the documents for tomorrow.", "exampleJa": "明日のために書類を準備してください。", "meaning": "準備する", "pos": "verb", "word": "prepare", "level": 600}, {"example": "The hotel provides free breakfast.", "exampleJa": "そのホテルは無料の朝食を提供します。", "meaning": "提供する", "pos": "verb", "word": "provide", "level": 600}, {"example": "You can purchase tickets at the desk.", "exampleJa": "受付でチケットを購入できます。", "meaning": "購入する", "pos": "verb", "word": "purchase", "level": 600}, {"example": "I received your email this morning.", "exampleJa": "今朝、あなたのメールを受け取りました。", "meaning": "受け取る", "pos": "verb", "word": "receive", "level": 600}, {"example": "We need to reduce office costs.", "exampleJa": "事務所の費用を減らす必要があります。", "meaning": "減らす", "pos": "verb", "word": "reduce", "level": 600}, {"example": "This job requires computer skills.", "exampleJa": "この仕事にはコンピューターの技能が必要です。", "meaning": "必要とする・要求する", "pos": "verb", "word": "require", "level": 600}, {"example": "Please review the contract carefully.", "exampleJa": "契約書を注意深く確認してください。", "meaning": "見直す・確認する", "pos": "verb", "word": "review", "level": 600}, {"example": "Submit your report by Monday.", "exampleJa": "月曜日までに報告書を提出してください。", "meaning": "提出する", "pos": "verb", "word": "submit", "level": 600}, {"example": "I suggest meeting earlier tomorrow.", "exampleJa": "明日はもっと早く会うことを提案します。", "meaning": "提案する・勧める", "pos": "verb", "word": "suggest", "level": 600}, {"example": "Our team supports new employees.", "exampleJa": "私たちのチームは新入社員を支援します。", "meaning": "支援する", "pos": "verb", "word": "support", "level": 600}, {"example": "Please update your address online.", "exampleJa": "ネットで住所を更新してください。", "meaning": "更新する・最新にする", "pos": "verb", "word": "update", "level": 600}, {"example": "Clients will visit our factory tomorrow.", "exampleJa": "顧客が明日、私たちの工場を訪問します。", "meaning": "訪れる・訪問する", "pos": "verb", "word": "visit", "level": 600}, {"example": "The company announced a new plan.", "exampleJa": "その会社は新しい計画を発表しました。", "meaning": "発表する・知らせる", "pos": "verb", "word": "announce", "level": 600}, {"example": "We plan to hire five workers.", "exampleJa": "私たちは5人の作業員を雇う予定です。", "meaning": "雇う", "pos": "verb", "word": "hire", "level": 600}, {"example": "This room is available tonight.", "exampleJa": "この部屋は今夜利用できます。", "meaning": "利用できる・入手できる", "pos": "adjective", "word": "available", "level": 600}, {"example": "The station is convenient for shoppers.", "exampleJa": "その駅は買い物客にとって便利です。", "meaning": "便利な", "pos": "adjective", "word": "convenient", "level": 600}, {"example": "What is your current address?", "exampleJa": "あなたの現在の住所は何ですか。", "meaning": "現在の", "pos": "adjective", "word": "current", "level": 600}, {"example": "This system is fast and efficient.", "exampleJa": "このシステムは速くて効率的です。", "meaning": "効率的な", "pos": "adjective", "word": "efficient", "level": 600}, {"example": "That machine is too expensive.", "exampleJa": "その機械は高すぎます。", "meaning": "高価な", "pos": "adjective", "word": "expensive", "level": 600}, {"example": "Parking is free for guests.", "exampleJa": "宿泊客の駐車は無料です。", "meaning": "無料の", "pos": "adjective", "word": "free", "level": 600}, {"example": "Safety is important at work.", "exampleJa": "職場では安全が重要です。", "meaning": "重要な", "pos": "adjective", "word": "important", "level": 600}, {"example": "We buy food from local farmers.", "exampleJa": "私たちは地元の農家から食品を買います。", "meaning": "地元の", "pos": "adjective", "word": "local", "level": 600}, {"example": "A password is necessary to log in.", "exampleJa": "ログインにはパスワードが必要です。", "meaning": "必要な", "pos": "adjective", "word": "necessary", "level": 600}, {"example": "Is it possible to change the date?", "exampleJa": "日付を変更することは可能ですか。", "meaning": "可能な", "pos": "adjective", "word": "possible", "level": 600}, {"example": "The previous manager retired in March.", "exampleJa": "前任の管理者は3月に退職しました。", "meaning": "前の・以前の", "pos": "adjective", "word": "previous", "level": 600}, {"example": "She gave professional advice.", "exampleJa": "彼女は専門的な助言をしました。", "meaning": "専門的な・プロの", "pos": "adjective", "word": "professional", "level": 600}, {"example": "Recent sales have been strong.", "exampleJa": "最近の売上は好調です。", "meaning": "最近の", "pos": "adjective", "word": "recent", "level": 600}, {"example": "We hold regular meetings on Mondays.", "exampleJa": "私たちは月曜日に定期的な会議を開きます。", "meaning": "定期的な・通常の", "pos": "adjective", "word": "regular", "level": 600}, {"example": "He is responsible for training.", "exampleJa": "彼は研修を担当しています。", "meaning": "責任がある・担当の", "pos": "adjective", "word": "responsible", "level": 600}, {"example": "The event was very successful.", "exampleJa": "その行事は大成功でした。", "meaning": "成功した", "pos": "adjective", "word": "successful", "level": 600}, {"example": "This guide is useful for visitors.", "exampleJa": "この案内は訪問者に役立ちます。", "meaning": "役立つ", "pos": "adjective", "word": "useful", "level": 600}, {"example": "The store sells various products.", "exampleJa": "その店はさまざまな製品を売っています。", "meaning": "さまざまな", "pos": "adjective", "word": "various", "level": 600}, {"example": "We need additional staff this weekend.", "exampleJa": "今週末、追加のスタッフが必要です。", "meaning": "追加の", "pos": "adjective", "word": "additional", "level": 600}, {"example": "Our annual meeting is in May.", "exampleJa": "私たちの年次会議は5月です。", "meaning": "年1回の・毎年の", "pos": "adjective", "word": "annual", "level": 600}, {"example": "Be careful with these documents.", "exampleJa": "これらの書類には注意してください。", "meaning": "注意深い", "pos": "adjective", "word": "careful", "level": 600}, {"example": "Email is a common way to contact us.", "exampleJa": "メールは私たちに連絡する一般的な方法です。", "meaning": "一般的な・共通の", "pos": "adjective", "word": "common", "level": 600}, {"example": "The train was crowded this morning.", "exampleJa": "今朝、電車は混雑していました。", "meaning": "混雑した", "pos": "adjective", "word": "crowded", "level": 600}, {"example": "These two plans are different.", "exampleJa": "これら2つの計画は異なります。", "meaning": "異なる", "pos": "adjective", "word": "different", "level": 600}, {"example": "We took an early flight to Osaka.", "exampleJa": "私たちは大阪行きの早い便に乗りました。", "meaning": "早い", "pos": "adjective", "word": "early", "level": 600}, {"example": "The meeting has already started.", "exampleJa": "会議はすでに始まっています。", "meaning": "すでに", "pos": "adverb", "word": "already", "level": 600}, {"example": "She always arrives on time.", "exampleJa": "彼女はいつも時間通りに到着します。", "meaning": "いつも", "pos": "adverb", "word": "always", "level": 600}, {"example": "Read the instructions carefully.", "exampleJa": "説明を注意深く読んでください。", "meaning": "注意深く", "pos": "adverb", "word": "carefully", "level": 600}, {"example": "We are currently hiring new staff.", "exampleJa": "私たちは現在、新しいスタッフを雇っています。", "meaning": "現在", "pos": "adverb", "word": "currently", "level": 600}, {"example": "I especially like the new design.", "exampleJa": "私は特に新しいデザインが好きです。", "meaning": "特に", "pos": "adverb", "word": "especially", "level": 600}, {"example": "The train finally arrived.", "exampleJa": "電車がついに到着しました。", "meaning": "ついに・最後に", "pos": "adverb", "word": "finally", "level": 600}, {"example": "He frequently travels for work.", "exampleJa": "彼は仕事で頻繁に出張します。", "meaning": "頻繁に", "pos": "adverb", "word": "frequently", "level": 600}, {"example": "Please reply immediately.", "exampleJa": "すぐに返信してください。", "meaning": "すぐに", "pos": "adverb", "word": "immediately", "level": 600}, {"example": "The package will probably arrive tomorrow.", "exampleJa": "荷物はおそらく明日届くでしょう。", "meaning": "おそらく", "pos": "adverb", "word": "probably", "level": 600}, {"example": "We recently opened a new office.", "exampleJa": "私たちは最近、新しい事務所を開きました。", "meaning": "最近", "pos": "adverb", "word": "recently", "level": 600}, {"example": "Please check your email regularly.", "exampleJa": "定期的にメールを確認してください。", "meaning": "定期的に", "pos": "adverb", "word": "regularly", "level": 600}, {"example": "The store will open soon.", "exampleJa": "その店はまもなく開店します。", "meaning": "まもなく", "pos": "adverb", "word": "soon", "level": 600}, {"example": "I usually start work at nine.", "exampleJa": "私は普段9時に仕事を始めます。", "meaning": "普段は・通常", "pos": "adverb", "word": "usually", "level": 600}, {"example": "The trip takes approximately two hours.", "exampleJa": "その移動には約2時間かかります。", "meaning": "約・およそ", "pos": "adverb", "word": "approximately", "level": 600}, {"example": "Please contact the manager directly.", "exampleJa": "管理者に直接連絡してください。", "meaning": "直接に", "pos": "adverb", "word": "directly", "level": 600}, {"example": "The acquisition of the smaller firm was completed in March.", "exampleJa": "その小規模企業の買収は3月に完了しました。", "meaning": "買収、取得", "pos": "noun", "word": "acquisition", "level": 730}, {"example": "The committee approved an amendment to the contract.", "exampleJa": "委員会は契約の修正を承認しました。", "meaning": "改正、修正", "pos": "noun", "word": "amendment", "level": 730}, {"example": "Each applicant must submit a resume by Friday.", "exampleJa": "各応募者は金曜日までに履歴書を提出しなければなりません。", "meaning": "応募者", "pos": "noun", "word": "applicant", "level": 730}, {"example": "The company offers a bonus as an incentive for meeting sales targets.", "exampleJa": "その会社は売上目標達成の奨励金としてボーナスを支給しています。", "meaning": "奨励金、動機付け", "pos": "noun", "word": "incentive", "level": 730}, {"example": "The building is the company's most valuable asset.", "exampleJa": "その建物は会社にとって最も価値のある資産です。", "meaning": "資産", "pos": "noun", "word": "asset", "level": 730}, {"example": "An external audit will begin next week.", "exampleJa": "外部監査が来週始まります。", "meaning": "監査", "pos": "noun", "word": "audit", "level": 730}, {"example": "The retailer filed for bankruptcy last year.", "exampleJa": "その小売業者は昨年破産を申請しました。", "meaning": "破産", "pos": "noun", "word": "bankruptcy", "level": 730}, {"example": "Please send me a brochure about your services.", "exampleJa": "貴社のサービスに関するパンフレットを送ってください。", "meaning": "パンフレット", "pos": "noun", "word": "brochure", "level": 730}, {"example": "The job offers generous compensation and benefits.", "exampleJa": "その仕事は手厚い報酬と福利厚生を提供しています。", "meaning": "報酬、補償", "pos": "noun", "word": "compensation", "level": 730}, {"example": "All staff must complete compliance training.", "exampleJa": "全職員は法令遵守研修を修了しなければなりません。", "meaning": "法令遵守", "pos": "noun", "word": "compliance", "level": 730}, {"example": "We offer a free consultation for new clients.", "exampleJa": "新規顧客向けに無料相談を提供しています。", "meaning": "相談、協議", "pos": "noun", "word": "consultation", "level": 730}, {"example": "She made a significant contribution to the project.", "exampleJa": "彼女はそのプロジェクトに大きく貢献しました。", "meaning": "貢献", "pos": "noun", "word": "contribution", "level": 730}, {"example": "The firm reported a deficit for the second quarter.", "exampleJa": "その会社は第2四半期の赤字を報告しました。", "meaning": "赤字", "pos": "noun", "word": "deficit", "level": 730}, {"example": "A delegation from Canada visited our factory.", "exampleJa": "カナダからの代表団が私たちの工場を訪れました。", "meaning": "代表団", "pos": "noun", "word": "delegation", "level": 730}, {"example": "Depreciation reduced the value of the equipment.", "exampleJa": "減価償却によりその設備の価値が下がりました。", "meaning": "減価償却", "pos": "noun", "word": "depreciation", "level": 730}, {"example": "Shareholders will receive a dividend in June.", "exampleJa": "株主は6月に配当を受け取ります。", "meaning": "配当", "pos": "noun", "word": "dividend", "level": 730}, {"example": "Please check your eligibility for the discount.", "exampleJa": "割引の対象資格をご確認ください。", "meaning": "資格、適格性", "pos": "noun", "word": "eligibility", "level": 730}, {"example": "We need to reduce expenditure this year.", "exampleJa": "今年は支出を削減する必要があります。", "meaning": "支出", "pos": "noun", "word": "expenditure", "level": 730}, {"example": "This printer comes with a two-year warranty.", "exampleJa": "このプリンターには2年間の保証が付いています。", "meaning": "保証（書）", "pos": "noun", "word": "warranty", "level": 730}, {"example": "We check inventory at the end of each month.", "exampleJa": "毎月末に在庫を確認します。", "meaning": "在庫", "pos": "noun", "word": "inventory", "level": 730}, {"example": "The company accepted liability for the damage.", "exampleJa": "その会社は損害に対する責任を認めました。", "meaning": "負債、責任", "pos": "noun", "word": "liability", "level": 730}, {"example": "All merchandise must be inspected before shipping.", "exampleJa": "すべての商品は出荷前に検査しなければなりません。", "meaning": "商品", "pos": "noun", "word": "merchandise", "level": 730}, {"example": "The negotiation lasted for three hours.", "exampleJa": "交渉は3時間続きました。", "meaning": "交渉", "pos": "noun", "word": "negotiation", "level": 730}, {"example": "Employers have an obligation to ensure safety.", "exampleJa": "雇用主には安全を確保する義務があります。", "meaning": "義務", "pos": "noun", "word": "obligation", "level": 730}, {"example": "Moving online helped cut overhead costs.", "exampleJa": "オンライン化により間接費を削減できました。", "meaning": "間接費、経費", "pos": "noun", "word": "overhead", "level": 730}, {"example": "He received a promotion after two years.", "exampleJa": "彼は2年後に昇進しました。", "meaning": "昇進", "pos": "noun", "word": "promotion", "level": 730}, {"example": "Revenue increased by ten percent last year.", "exampleJa": "昨年、収益は10パーセント増加しました。", "meaning": "収益、収入", "pos": "noun", "word": "revenue", "level": 730}, {"example": "There is a shortage of skilled workers.", "exampleJa": "熟練労働者が不足しています。", "meaning": "不足", "pos": "noun", "word": "shortage", "level": 730}, {"example": "The project received a government subsidy.", "exampleJa": "そのプロジェクトは政府の補助金を受けました。", "meaning": "補助金", "pos": "noun", "word": "subsidy", "level": 730}, {"example": "High turnover is a problem in this department.", "exampleJa": "高い離職率がこの部署の問題です。", "meaning": "離職率", "pos": "noun", "word": "turnover", "level": 730}, {"example": "We will allocate more funds to marketing.", "exampleJa": "マーケティングにより多くの資金を割り当てます。", "meaning": "割り当てる", "pos": "verb", "word": "allocate", "level": 730}, {"example": "We anticipate strong demand this summer.", "exampleJa": "今年の夏は強い需要を見込んでいます。", "meaning": "予想する、見込む", "pos": "verb", "word": "anticipate", "level": 730}, {"example": "The manager approved my vacation request.", "exampleJa": "上司は私の休暇申請を承認しました。", "meaning": "承認する", "pos": "verb", "word": "approve", "level": 730}, {"example": "We need to assess the risks carefully.", "exampleJa": "リスクを慎重に評価する必要があります。", "meaning": "評価する", "pos": "verb", "word": "assess", "level": 730}, {"example": "Please assign this task to a senior staff member.", "exampleJa": "この業務を上級職員に割り当ててください。", "meaning": "割り当てる、任命する", "pos": "verb", "word": "assign", "level": 730}, {"example": "Only the director can authorize this payment.", "exampleJa": "この支払いを許可できるのは取締役だけです。", "meaning": "許可する、権限を与える", "pos": "verb", "word": "authorize", "level": 730}, {"example": "Our teams collaborate on product design.", "exampleJa": "私たちのチームは製品デザインで協力しています。", "meaning": "協力する", "pos": "verb", "word": "collaborate", "level": 730}, {"example": "The airline will compensate passengers for the delay.", "exampleJa": "航空会社は遅延について乗客に補償します。", "meaning": "補償する", "pos": "verb", "word": "compensate", "level": 730}, {"example": "All products must comply with safety standards.", "exampleJa": "すべての製品は安全基準を遵守しなければなりません。", "meaning": "従う、遵守する", "pos": "verb", "word": "comply", "level": 730}, {"example": "The firm will consolidate its two offices.", "exampleJa": "その会社は2つの事務所を統合します。", "meaning": "統合する", "pos": "verb", "word": "consolidate", "level": 730}, {"example": "Everyone can contribute to reducing waste.", "exampleJa": "誰もが廃棄物削減に貢献できます。", "meaning": "貢献する", "pos": "verb", "word": "contribute", "level": 730}, {"example": "Good managers delegate tasks to their teams.", "exampleJa": "優れた管理職は業務をチームに委任します。", "meaning": "委任する", "pos": "verb", "word": "delegate", "level": 730}, {"example": "She will demonstrate the new software tomorrow.", "exampleJa": "彼女は明日新しいソフトウェアを実演します。", "meaning": "実演する、示す", "pos": "verb", "word": "demonstrate", "level": 730}, {"example": "We distribute our products across Asia.", "exampleJa": "私たちは製品をアジア全域に流通させています。", "meaning": "配布する、流通させる", "pos": "verb", "word": "distribute", "level": 730}, {"example": "This system will eliminate unnecessary paperwork.", "exampleJa": "このシステムは不要な書類作業をなくします。", "meaning": "排除する、取り除く", "pos": "verb", "word": "eliminate", "level": 730}, {"example": "We estimate the cost at five thousand dollars.", "exampleJa": "費用は5千ドルと見積もっています。", "meaning": "見積もる", "pos": "verb", "word": "estimate", "level": 730}, {"example": "Sales exceeded our expectations this month.", "exampleJa": "今月の売上は予想を超えました。", "meaning": "超える", "pos": "verb", "word": "exceed", "level": 730}, {"example": "The company will implement a new policy.", "exampleJa": "その会社は新しい方針を実施します。", "meaning": "実施する", "pos": "verb", "word": "implement", "level": 730}, {"example": "Late payments may incur additional fees.", "exampleJa": "支払いが遅れると追加料金が発生する場合があります。", "meaning": "負う、招く", "pos": "verb", "word": "incur", "level": 730}, {"example": "We are negotiating a new contract with the supplier.", "exampleJa": "仕入先と新しい契約について交渉しています。", "meaning": "交渉する", "pos": "verb", "word": "negotiate", "level": 730}, {"example": "You must obtain permission before entering.", "exampleJa": "入る前に許可を得なければなりません。", "meaning": "得る、入手する", "pos": "verb", "word": "obtain", "level": 730}, {"example": "Do not overlook the details in the report.", "exampleJa": "報告書の詳細を見落とさないでください。", "meaning": "見落とす", "pos": "verb", "word": "overlook", "level": 730}, {"example": "We postponed the meeting until next Monday.", "exampleJa": "会議を来週の月曜日まで延期しました。", "meaning": "延期する", "pos": "verb", "word": "postpone", "level": 730}, {"example": "Please prioritize urgent customer requests.", "exampleJa": "緊急の顧客要望を優先してください。", "meaning": "優先する", "pos": "verb", "word": "prioritize", "level": 730}, {"example": "The company will reimburse your travel expenses.", "exampleJa": "会社があなたの旅費を弁済します。", "meaning": "払い戻す、弁済する", "pos": "verb", "word": "reimburse", "level": 730}, {"example": "Our headquarters will relocate to Osaka.", "exampleJa": "本社は大阪へ移転します。", "meaning": "移転する", "pos": "verb", "word": "relocate", "level": 730}, {"example": "He decided to resign from his position.", "exampleJa": "彼は職を辞することに決めました。", "meaning": "辞職する", "pos": "verb", "word": "resign", "level": 730}, {"example": "Access to this area is restricted to staff.", "exampleJa": "この区域への立ち入りは職員に制限されています。", "meaning": "制限する", "pos": "verb", "word": "restrict", "level": 730}, {"example": "She supervises a team of ten people.", "exampleJa": "彼女は10人のチームを監督しています。", "meaning": "監督する", "pos": "verb", "word": "supervise", "level": 730}, {"example": "All new employees undergo training.", "exampleJa": "新入社員は全員研修を受けます。", "meaning": "受ける、経験する", "pos": "verb", "word": "undergo", "level": 730}, {"example": "We have adequate time to finish the report.", "exampleJa": "報告書を終えるのに十分な時間があります。", "meaning": "十分な、適切な", "pos": "adjective", "word": "adequate", "level": 730}, {"example": "This hotel offers affordable rooms for business travelers.", "exampleJa": "このホテルは出張者に手頃な価格の部屋を提供しています。", "meaning": "手頃な価格の", "pos": "adjective", "word": "affordable", "level": 730}, {"example": "We need a competitive price to win the contract.", "exampleJa": "契約を獲得するには競争力のある価格が必要です。", "meaning": "競争力のある", "pos": "adjective", "word": "competitive", "level": 730}, {"example": "This discount is applicable to all items.", "exampleJa": "この割引はすべての商品に適用できます。", "meaning": "適用できる、該当する", "pos": "adjective", "word": "applicable", "level": 730}, {"example": "The approximate cost is two hundred dollars.", "exampleJa": "おおよその費用は200ドルです。", "meaning": "おおよその", "pos": "adjective", "word": "approximate", "level": 730}, {"example": "The new chairs are made of durable materials.", "exampleJa": "新しい椅子は耐久性のある素材で作られています。", "meaning": "耐久性のある", "pos": "adjective", "word": "durable", "level": 730}, {"example": "We conducted a comprehensive review of the system.", "exampleJa": "システムの包括的な見直しを行いました。", "meaning": "包括的な", "pos": "adjective", "word": "comprehensive", "level": 730}, {"example": "This document contains confidential information.", "exampleJa": "この文書には機密情報が含まれています。", "meaning": "機密の", "pos": "adjective", "word": "confidential", "level": 730}, {"example": "Sales rose for three consecutive months.", "exampleJa": "売上は3か月連続で増加しました。", "meaning": "連続した", "pos": "adjective", "word": "consecutive", "level": 730}, {"example": "The project required considerable effort.", "exampleJa": "そのプロジェクトにはかなりの努力が必要でした。", "meaning": "かなりの", "pos": "adjective", "word": "considerable", "level": 730}, {"example": "Only full-time staff are eligible for the bonus.", "exampleJa": "常勤職員のみがボーナスの資格があります。", "meaning": "資格のある", "pos": "adjective", "word": "eligible", "level": 730}, {"example": "Good communication is essential for teamwork.", "exampleJa": "良好なコミュニケーションはチームワークに不可欠です。", "meaning": "不可欠な", "pos": "adjective", "word": "essential", "level": 730}, {"example": "She has extensive experience in marketing.", "exampleJa": "彼女はマーケティングで広範囲な経験を持っています。", "meaning": "広範囲にわたる", "pos": "adjective", "word": "extensive", "level": 730}, {"example": "Is it feasible to finish by Friday?", "exampleJa": "金曜日までに終えることは実行可能ですか。", "meaning": "実行可能な", "pos": "adjective", "word": "feasible", "level": 730}, {"example": "Attendance at the training is mandatory.", "exampleJa": "その研修への出席は必須です。", "meaning": "義務的な、必須の", "pos": "adjective", "word": "mandatory", "level": 730}, {"example": "Preliminary results look very promising.", "exampleJa": "予備的な結果はとても有望に見えます。", "meaning": "予備の、事前の", "pos": "adjective", "word": "preliminary", "level": 730}, {"example": "Prior approval is required for overtime.", "exampleJa": "残業には事前の承認が必要です。", "meaning": "事前の、以前の", "pos": "adjective", "word": "prior", "level": 730}, {"example": "The new service has become highly profitable.", "exampleJa": "新しいサービスは高い収益性を上げるようになりました。", "meaning": "収益性のある、儲かる", "pos": "adjective", "word": "profitable", "level": 730}, {"example": "We met with prospective clients yesterday.", "exampleJa": "昨日、見込み客と面会しました。", "meaning": "見込みのある、将来の", "pos": "adjective", "word": "prospective", "level": 730}, {"example": "He was reluctant to accept the offer.", "exampleJa": "彼はその申し出を受けることに気が進みませんでした。", "meaning": "気が進まない", "pos": "adjective", "word": "reluctant", "level": 730}, {"example": "They returned to their respective offices.", "exampleJa": "彼らはそれぞれの事務所に戻りました。", "meaning": "それぞれの", "pos": "adjective", "word": "respective", "level": 730}, {"example": "There was a significant increase in demand.", "exampleJa": "需要にかなりの増加がありました。", "meaning": "重要な、かなりの", "pos": "adjective", "word": "significant", "level": 730}, {"example": "We made substantial progress this quarter.", "exampleJa": "今四半期は相当な進展がありました。", "meaning": "相当な、実質的な", "pos": "adjective", "word": "substantial", "level": 730}, {"example": "The tentative schedule is subject to change.", "exampleJa": "仮のスケジュールは変更される可能性があります。", "meaning": "仮の、暫定的な", "pos": "adjective", "word": "tentative", "level": 730}, {"example": "Your ticket is valid for thirty days.", "exampleJa": "あなたのチケットは30日間有効です。", "meaning": "有効な", "pos": "adjective", "word": "valid", "level": 730}, {"example": "Demand rose, and prices were adjusted accordingly.", "exampleJa": "需要が増えたため、価格はそれに応じて調整されました。", "meaning": "それに応じて、したがって", "pos": "adverb", "word": "accordingly", "level": 730}, {"example": "Production costs have increased substantially this year.", "exampleJa": "今年、生産コストは大幅に増加しました。", "meaning": "大幅に、実質的に", "pos": "adverb", "word": "substantially", "level": 730}, {"example": "Costs have increased considerably this year.", "exampleJa": "今年、費用はかなり増加しました。", "meaning": "かなり", "pos": "adverb", "word": "considerably", "level": 730}, {"example": "He joined as an intern and subsequently became a manager.", "exampleJa": "彼はインターンとして入社し、その後マネージャーになりました。", "meaning": "その後、後になって", "pos": "adverb", "word": "subsequently", "level": 730}, {"example": "She communicates effectively with clients.", "exampleJa": "彼女は顧客と効果的にコミュニケーションを取ります。", "meaning": "効果的に", "pos": "adverb", "word": "effectively", "level": 730}, {"example": "This product is sold exclusively online.", "exampleJa": "この製品はオンラインでのみ独占販売されています。", "meaning": "独占的に、もっぱら", "pos": "adverb", "word": "exclusively", "level": 730}, {"example": "Sales have gradually recovered since last spring.", "exampleJa": "売上は昨春から徐々に回復しています。", "meaning": "徐々に、次第に", "pos": "adverb", "word": "gradually", "level": 730}, {"example": "You can pay by card, or alternatively in cash.", "exampleJa": "カードで支払えます。あるいは現金でも構いません。", "meaning": "あるいは、代わりに", "pos": "adverb", "word": "alternatively", "level": 730}, {"example": "The plan was initially rejected by the board.", "exampleJa": "その計画は当初、取締役会に却下されました。", "meaning": "最初に、当初", "pos": "adverb", "word": "initially", "level": 730}, {"example": "Meanwhile, the team prepared the presentation.", "exampleJa": "その間に、チームはプレゼンテーションを準備しました。", "meaning": "その間に、一方で", "pos": "adverb", "word": "meanwhile", "level": 730}, {"example": "We occasionally hold meetings online.", "exampleJa": "私たちは時々オンラインで会議を開きます。", "meaning": "時々", "pos": "adverb", "word": "occasionally", "level": 730}, {"example": "Please state precisely what you need.", "exampleJa": "必要なものを正確に述べてください。", "meaning": "正確に", "pos": "adverb", "word": "precisely", "level": 730}, {"example": "She previously worked for a bank.", "exampleJa": "彼女は以前銀行で働いていました。", "meaning": "以前に", "pos": "adverb", "word": "previously", "level": 730}, {"example": "We will respond promptly to your inquiry.", "exampleJa": "お問い合わせに迅速に対応します。", "meaning": "迅速に、すぐに", "pos": "adverb", "word": "promptly", "level": 730}, {"example": "The project will cost roughly ten thousand dollars.", "exampleJa": "そのプロジェクトにはおよそ1万ドルかかります。", "meaning": "およそ、大まかに", "pos": "adverb", "word": "roughly", "level": 730}, {"example": "Please review the agenda before tomorrow's meeting.", "exampleJa": "明日の会議の前に議題を確認してください。", "meaning": "議題", "pos": "noun", "word": "agenda", "level": 860}, {"example": "The allocation of funds will be decided next week.", "exampleJa": "資金の割り当ては来週決定される。", "meaning": "割り当て", "pos": "noun", "word": "allocation", "level": 860}, {"example": "Her annual appraisal highlighted her strong leadership.", "exampleJa": "彼女の年次評価では、優れたリーダーシップが強調された。", "meaning": "評価", "pos": "noun", "word": "appraisal", "level": 860}, {"example": "These figures serve as a benchmark for future performance.", "exampleJa": "これらの数値は将来の業績の基準となる。", "meaning": "基準", "pos": "noun", "word": "benchmark", "level": 860}, {"example": "The bank asked for collateral before approving the loan.", "exampleJa": "銀行は融資を承認する前に担保を求めた。", "meaning": "担保", "pos": "noun", "word": "collateral", "level": 860}, {"example": "We need the client's consent before sharing the data.", "exampleJa": "データを共有する前に顧客の同意が必要だ。", "meaning": "同意", "pos": "noun", "word": "consent", "level": 860}, {"example": "The contractor will repair the roof this weekend.", "exampleJa": "請負業者は今週末に屋根を修理する。", "meaning": "請負業者", "pos": "noun", "word": "contractor", "level": 860}, {"example": "Please send your credentials to the hiring manager by Monday.", "exampleJa": "月曜日までに、資格を証明する書類を採用担当者に送ってください。", "meaning": "資格証明書類", "pos": "noun", "word": "credentials", "level": 860}, {"example": "Full disclosure of the fees is required before customers sign up.", "exampleJa": "顧客が申し込む前に、料金の完全な情報開示が求められる。", "meaning": "情報開示", "pos": "noun", "word": "disclosure", "level": 860}, {"example": "There is a discrepancy between the two reports.", "exampleJa": "2つの報告書の間に相違がある。", "meaning": "相違", "pos": "noun", "word": "discrepancy", "level": 860}, {"example": "A celebrity endorsement helped the brand reach new customers.", "exampleJa": "有名人による推薦が、そのブランドの新規顧客獲得に役立った。", "meaning": "推薦", "pos": "noun", "word": "endorsement", "level": 860}, {"example": "We hired a consultant with expertise in supply chain management.", "exampleJa": "私たちはサプライチェーン管理の専門知識を持つコンサルタントを雇った。", "meaning": "専門知識", "pos": "noun", "word": "expertise", "level": 860}, {"example": "The lease on the warehouse expires at the end of June.", "exampleJa": "倉庫の賃貸借契約は6月末に満了する。", "meaning": "賃貸借契約", "pos": "noun", "word": "lease", "level": 860}, {"example": "The firm settled the litigation to avoid a lengthy trial.", "exampleJa": "その企業は長期の裁判を避けるため、訴訟を和解で解決した。", "meaning": "訴訟", "pos": "noun", "word": "litigation", "level": 860}, {"example": "She manages logistics for shipments between the port and the warehouse.", "exampleJa": "彼女は港と倉庫の間の輸送に関する物流を管理している。", "meaning": "物流", "pos": "noun", "word": "logistics", "level": 860}, {"example": "The merger created the largest bank in the region.", "exampleJa": "その合併により地域最大の銀行が誕生した。", "meaning": "合併", "pos": "noun", "word": "merger", "level": 860}, {"example": "Our main objective is to improve customer satisfaction.", "exampleJa": "私たちの主な目標は顧客満足度を高めることだ。", "meaning": "目標", "pos": "noun", "word": "objective", "level": 860}, {"example": "The economic outlook remains uncertain.", "exampleJa": "経済の見通しは依然として不透明だ。", "meaning": "見通し", "pos": "noun", "word": "outlook", "level": 860}, {"example": "All personnel must attend the safety briefing.", "exampleJa": "全職員が安全説明会に出席しなければならない。", "meaning": "職員", "pos": "noun", "word": "personnel", "level": 860}, {"example": "The procurement team negotiated lower prices for office supplies.", "exampleJa": "調達チームは事務用品の価格引き下げを交渉した。", "meaning": "調達", "pos": "noun", "word": "procurement", "level": 860}, {"example": "Higher energy costs reduced the factory's profitability last quarter.", "exampleJa": "エネルギー費用の上昇により、前四半期の工場の収益性が低下した。", "meaning": "収益性", "pos": "noun", "word": "profitability", "level": 860}, {"example": "The board approved the proposal for a new office.", "exampleJa": "取締役会は新しい事務所に関する提案を承認した。", "meaning": "提案", "pos": "noun", "word": "proposal", "level": 860}, {"example": "The sales team exceeded its quota this month.", "exampleJa": "営業チームは今月ノルマを上回った。", "meaning": "ノルマ", "pos": "noun", "word": "quota", "level": 860}, {"example": "Employees can request reimbursement for travel costs.", "exampleJa": "従業員は旅費の払い戻しを請求できる。", "meaning": "払い戻し", "pos": "noun", "word": "reimbursement", "level": 860}, {"example": "The position offers competitive remuneration and generous benefits.", "exampleJa": "その職位では競争力のある報酬と手厚い福利厚生が提供される。", "meaning": "報酬", "pos": "noun", "word": "remuneration", "level": 860}, {"example": "The restructuring will combine the two regional offices into one.", "exampleJa": "事業再編により、2つの地域拠点が1つに統合される。", "meaning": "事業再編", "pos": "noun", "word": "restructuring", "level": 860}, {"example": "The company pays a royalty for each product sold under the license.", "exampleJa": "その会社は、ライセンスに基づいて販売された製品ごとに使用料を支払う。", "meaning": "使用料", "pos": "noun", "word": "royalty", "level": 860}, {"example": "Shareholders will vote on the merger at next month's meeting.", "exampleJa": "株主は来月の会議で合併について投票する。", "meaning": "株主", "pos": "noun", "word": "shareholder", "level": 860}, {"example": "The company consulted stakeholders before changing its pricing policy.", "exampleJa": "その会社は価格政策を変更する前に利害関係者に相談した。", "meaning": "利害関係者", "pos": "noun", "word": "stakeholder", "level": 860}, {"example": "The subsidiary operates three factories overseas.", "exampleJa": "その子会社は海外で3つの工場を運営している。", "meaning": "子会社", "pos": "noun", "word": "subsidiary", "level": 860}, {"example": "The conference hall can accommodate up to three hundred guests.", "exampleJa": "その会議ホールは最大300人の客を収容できる。", "meaning": "収容する", "pos": "verb", "word": "accommodate", "level": 860}, {"example": "All drivers must adhere to the company's safety guidelines.", "exampleJa": "すべての運転手は会社の安全指針に従わなければならない。", "meaning": "従う", "pos": "verb", "word": "adhere", "level": 860}, {"example": "Flexible hours can alleviate stress during the busiest season.", "exampleJa": "柔軟な勤務時間は、最も忙しい時期のストレスを緩和できる。", "meaning": "緩和する", "pos": "verb", "word": "alleviate", "level": 860}, {"example": "Call the venue to ascertain how many seats the hall has.", "exampleJa": "会場に電話して、ホールに座席がいくつあるか確かめてください。", "meaning": "確かめる", "pos": "verb", "word": "ascertain", "level": 860}, {"example": "Please designate a contact person for the event.", "exampleJa": "イベントの連絡担当者を指定してください。", "meaning": "指定する", "pos": "verb", "word": "designate", "level": 860}, {"example": "The retailer diversified its product range to attract younger shoppers.", "exampleJa": "その小売業者は若い買い物客を引きつけるため、商品の品ぞろえを多様化した。", "meaning": "多様化する", "pos": "verb", "word": "diversify", "level": 860}, {"example": "Could you elaborate on your proposal?", "exampleJa": "あなたの提案について詳しく述べていただけますか。", "meaning": "詳しく述べる", "pos": "verb", "word": "elaborate", "level": 860}, {"example": "Training can enhance employee productivity.", "exampleJa": "研修は従業員の生産性を高めることができる。", "meaning": "高める", "pos": "verb", "word": "enhance", "level": 860}, {"example": "Please expedite the shipment so it arrives before the trade show.", "exampleJa": "展示会前に届くよう、発送を迅速に進めてください。", "meaning": "迅速に進める", "pos": "verb", "word": "expedite", "level": 860}, {"example": "The software facilitates communication between branches.", "exampleJa": "そのソフトは支店間の連絡を促進する。", "meaning": "促進する", "pos": "verb", "word": "facilitate", "level": 860}, {"example": "Analysts forecast slower growth next year.", "exampleJa": "アナリストは来年の成長鈍化を予測している。", "meaning": "予測する", "pos": "verb", "word": "forecast", "level": 860}, {"example": "The company will initiate a review of its procedures.", "exampleJa": "その会社は手続きの見直しを開始する。", "meaning": "開始する", "pos": "verb", "word": "initiate", "level": 860}, {"example": "Technicians inspect the machines every morning.", "exampleJa": "技術者は毎朝機械を検査する。", "meaning": "検査する", "pos": "verb", "word": "inspect", "level": 860}, {"example": "We will launch the new model next month.", "exampleJa": "私たちは来月新型モデルを発売する。", "meaning": "発売する", "pos": "verb", "word": "launch", "level": 860}, {"example": "Small businesses can leverage social media to reach new customers.", "exampleJa": "中小企業は新規顧客に働きかけるためにソーシャルメディアを活用できる。", "meaning": "活用する", "pos": "verb", "word": "leverage", "level": 860}, {"example": "Our designer will liaise with the printer to check the final layout.", "exampleJa": "当社のデザイナーは印刷業者と連携し、最終レイアウトを確認する。", "meaning": "連携する", "pos": "verb", "word": "liaise", "level": 860}, {"example": "Staff monitor sales data in real time.", "exampleJa": "職員は売上データをリアルタイムで監視している。", "meaning": "監視する", "pos": "verb", "word": "monitor", "level": 860}, {"example": "Please notify us of any changes to your address.", "exampleJa": "住所に変更があれば私たちに知らせてください。", "meaning": "知らせる", "pos": "verb", "word": "notify", "level": 860}, {"example": "The hotel outsources its laundry service to a local company.", "exampleJa": "そのホテルはランドリー業務を地元の会社に外注している。", "meaning": "外注する", "pos": "verb", "word": "outsource", "level": 860}, {"example": "The airline plans to overhaul its booking system this year.", "exampleJa": "その航空会社は今年、予約システムを全面的に見直す計画である。", "meaning": "全面的に見直す", "pos": "verb", "word": "overhaul", "level": 860}, {"example": "He oversees operations at the Osaka plant.", "exampleJa": "彼は大阪工場の運営を監督している。", "meaning": "監督する", "pos": "verb", "word": "oversee", "level": 860}, {"example": "The board is expected to ratify the agreement on Friday.", "exampleJa": "取締役会は金曜日にその合意を正式に承認する見込みである。", "meaning": "正式に承認する", "pos": "verb", "word": "ratify", "level": 860}, {"example": "The hotel plans to recruit ten new employees.", "exampleJa": "そのホテルは新規従業員を10人採用する計画だ。", "meaning": "採用する", "pos": "verb", "word": "recruit", "level": 860}, {"example": "They will renovate the lobby this summer.", "exampleJa": "彼らは今夏ロビーを改装する。", "meaning": "改装する", "pos": "verb", "word": "renovate", "level": 860}, {"example": "Please retain a copy of the receipt.", "exampleJa": "領収書のコピーを保持してください。", "meaning": "保持する", "pos": "verb", "word": "retain", "level": 860}, {"example": "Auditors will scrutinize every expense claim over five hundred dollars.", "exampleJa": "監査人は500ドルを超える経費請求をすべて精査する。", "meaning": "精査する", "pos": "verb", "word": "scrutinize", "level": 860}, {"example": "The marketing director will spearhead the campaign to enter overseas markets.", "exampleJa": "マーケティング部長が海外市場への参入キャンペーンを先頭に立って進める。", "meaning": "先頭に立って進める", "pos": "verb", "word": "spearhead", "level": 860}, {"example": "The new software will streamline the approval process.", "exampleJa": "新しいソフトウェアにより、承認プロセスが効率化される。", "meaning": "効率化する", "pos": "verb", "word": "streamline", "level": 860}, {"example": "Please substantiate your claim with receipts and photographs.", "exampleJa": "領収書と写真で、請求内容を裏付けてください。", "meaning": "裏付ける", "pos": "verb", "word": "substantiate", "level": 860}, {"example": "Either party may terminate the agreement with notice.", "exampleJa": "どちらの当事者も通知により契約を終了させることができる。", "meaning": "終了させる", "pos": "verb", "word": "terminate", "level": 860}, {"example": "The report is accessible to all employees online.", "exampleJa": "その報告書はオンラインで全従業員が利用しやすい。", "meaning": "利用しやすい", "pos": "adjective", "word": "accessible", "level": 860}, {"example": "The parking lot is adjacent to the main building.", "exampleJa": "駐車場は本館に隣接している。", "meaning": "隣接した", "pos": "adjective", "word": "adjacent", "level": 860}, {"example": "Regular feedback is beneficial for new employees.", "exampleJa": "定期的なフィードバックは新入社員にとって有益だ。", "meaning": "有益な", "pos": "adjective", "word": "beneficial", "level": 860}, {"example": "The job offer is conditional on a satisfactory background check.", "exampleJa": "その採用の申し出は、身元調査で問題がないことを条件としている。", "meaning": "条件付きの", "pos": "adjective", "word": "conditional", "level": 860}, {"example": "Our prices have remained consistent this year.", "exampleJa": "当社の価格は今年一貫している。", "meaning": "一貫した", "pos": "adjective", "word": "consistent", "level": 860}, {"example": "Managers have a discretionary budget for small team expenses.", "exampleJa": "管理者には、チームの少額経費に使える裁量による予算がある。", "meaning": "裁量による", "pos": "adjective", "word": "discretionary", "level": 860}, {"example": "Nonprofit organizations are exempt from the registration fee.", "exampleJa": "非営利団体は登録料が免除される。", "meaning": "免除された", "pos": "adjective", "word": "exempt", "level": 860}, {"example": "The report provides an exhaustive list of all safety requirements.", "exampleJa": "その報告書には、安全要件すべての網羅的な一覧が示されている。", "meaning": "網羅的な", "pos": "adjective", "word": "exhaustive", "level": 860}, {"example": "Details of the forthcoming workshop will be sent by email.", "exampleJa": "今度のワークショップの詳細はメールで送られる。", "meaning": "今度の", "pos": "adjective", "word": "forthcoming", "level": 860}, {"example": "The firm is known for its innovative products.", "exampleJa": "その会社は革新的な製品で知られている。", "meaning": "革新的な", "pos": "adjective", "word": "innovative", "level": 860}, {"example": "The company signed a lucrative contract with a national retailer.", "exampleJa": "その会社は全国展開の小売業者と収益性の高い契約を結んだ。", "meaning": "収益性の高い", "pos": "adjective", "word": "lucrative", "level": 860}, {"example": "Her meticulous records made the year-end review much easier.", "exampleJa": "彼女の綿密な記録により、年末のレビューがずっと容易になった。", "meaning": "綿密な", "pos": "adjective", "word": "meticulous", "level": 860}, {"example": "The hotel made notable improvements to its guest services.", "exampleJa": "そのホテルでは、宿泊客向けサービスに注目すべき改善が見られた。", "meaning": "注目すべき", "pos": "adjective", "word": "notable", "level": 860}, {"example": "Attendance at the safety briefing is obligatory for new staff.", "exampleJa": "新入社員にとって、安全説明会への出席は義務である。", "meaning": "義務的な", "pos": "adjective", "word": "obligatory", "level": 860}, {"example": "Please pay the outstanding balance by Monday.", "exampleJa": "未払いの残高を月曜日までに支払ってください。", "meaning": "未払いの", "pos": "adjective", "word": "outstanding", "level": 860}, {"example": "A prominent economist will speak at the conference.", "exampleJa": "著名な経済学者が会議で講演する。", "meaning": "著名な", "pos": "adjective", "word": "prominent", "level": 860}, {"example": "The firm protects its proprietary software with strict access controls.", "exampleJa": "その企業は厳格なアクセス管理により、独自開発のソフトウェアを保護している。", "meaning": "独自開発の", "pos": "adjective", "word": "proprietary", "level": 860}, {"example": "We have made a provisional booking for the conference room.", "exampleJa": "会議室の暫定的な予約を行った。", "meaning": "暫定的な", "pos": "adjective", "word": "provisional", "level": 860}, {"example": "The two airlines signed a reciprocal agreement on ticket sales.", "exampleJa": "2つの航空会社は航空券販売に関する相互の協定に署名した。", "meaning": "相互の", "pos": "adjective", "word": "reciprocal", "level": 860}, {"example": "We need a reliable supplier for these parts.", "exampleJa": "これらの部品には信頼できる供給業者が必要だ。", "meaning": "信頼できる", "pos": "adjective", "word": "reliable", "level": 860}, {"example": "Simultaneous interpretation is available at the seminar.", "exampleJa": "セミナーでは同時通訳が利用できる。", "meaning": "同時の", "pos": "adjective", "word": "simultaneous", "level": 860}, {"example": "The opening attracted a sizable crowd despite the rain.", "exampleJa": "雨にもかかわらず、開店にはかなりの人出があった。", "meaning": "かなり大きな", "pos": "adjective", "word": "sizable", "level": 860}, {"example": "The factory follows stringent quality checks before shipping products.", "exampleJa": "その工場では製品を出荷する前に厳格な品質検査を行っている。", "meaning": "厳格な", "pos": "adjective", "word": "stringent", "level": 860}, {"example": "This versatile tool can be used for many tasks.", "exampleJa": "この多用途の道具は多くの作業に使える。", "meaning": "多用途の", "pos": "adjective", "word": "versatile", "level": 860}, {"example": "Solar power is a viable option for the new office building.", "exampleJa": "太陽光発電は新しいオフィスビルにとって実行可能な選択肢である。", "meaning": "実行可能な", "pos": "adjective", "word": "viable", "level": 860}, {"example": "Sales fell; consequently, the budget was reduced.", "exampleJa": "売上が落ち、その結果予算が削減された。", "meaning": "その結果", "pos": "adverb", "word": "consequently", "level": 860}, {"example": "The new software processes orders efficiently.", "exampleJa": "新しいソフトは注文を効率的に処理する。", "meaning": "効率的に", "pos": "adverb", "word": "efficiently", "level": 860}, {"example": "The company eventually opened an office in Seoul.", "exampleJa": "その会社は最終的にソウルに事務所を開いた。", "meaning": "最終的に", "pos": "adverb", "word": "eventually", "level": 860}, {"example": "Henceforth, all expense claims must be submitted through the online portal.", "exampleJa": "今後は、すべての経費請求をオンラインで提出しなければならない。", "meaning": "今後は", "pos": "adverb", "word": "henceforth", "level": 860}, {"example": "She inadvertently sent the draft to the wrong client.", "exampleJa": "彼女は不注意で下書きを誤った顧客に送ってしまった。", "meaning": "不注意で", "pos": "adverb", "word": "inadvertently", "level": 860}, {"example": "She invariably checks the figures twice before sending a report.", "exampleJa": "彼女は報告書を送る前に、常に数字を2回確認する。", "meaning": "常に", "pos": "adverb", "word": "invariably", "level": 860}, {"example": "Sales rose markedly after the product was redesigned.", "exampleJa": "製品が再設計された後、売上が著しく増加した。", "meaning": "著しく", "pos": "adverb", "word": "markedly", "level": 860}, {"example": "The course is primarily for new managers.", "exampleJa": "そのコースは主に新しい管理職向けだ。", "meaning": "主に", "pos": "adverb", "word": "primarily", "level": 860}, {"example": "The office is relatively close to the station.", "exampleJa": "事務所は駅から比較的近い。", "meaning": "比較的", "pos": "adverb", "word": "relatively", "level": 860}, {"example": "Sales rose in April and May by 5 and 8 percent, respectively.", "exampleJa": "売上は4月と5月にそれぞれ5パーセントと8パーセント増加した。", "meaning": "それぞれ", "pos": "adverb", "word": "respectively", "level": 860}, {"example": "Costs decreased significantly after automation.", "exampleJa": "自動化の後、費用は大幅に減少した。", "meaning": "大幅に", "pos": "adverb", "word": "significantly", "level": 860}, {"example": "The report specifically mentions delivery delays.", "exampleJa": "報告書は配送の遅れに具体的に言及している。", "meaning": "具体的に", "pos": "adverb", "word": "specifically", "level": 860}, {"example": "The store will be temporarily closed for repairs.", "exampleJa": "その店は修理のため一時的に閉店する。", "meaning": "一時的に", "pos": "adverb", "word": "temporarily", "level": 860}, {"example": "Please review the contract thoroughly before signing.", "exampleJa": "署名する前に契約書を徹底的に確認してください。", "meaning": "徹底的に", "pos": "adverb", "word": "thoroughly", "level": 860}, {"example": "The committee unanimously approved the budget proposal.", "exampleJa": "委員会は全会一致で予算案を承認した。", "meaning": "全会一致で", "pos": "adverb", "word": "unanimously", "level": 860}];
+const WEAK_KEY = "toeic_vocab_weak_v1";
+const STATS_KEY = "toeic_vocab_stats_v1";
+const RECORDS_KEY = "toeic_vocab_records_v1";
+const RECORDS_CAP = 50;
+const MODE_LABELS = { all: "全レベル混合", "600": "600点レベル", "730": "730点レベル", "860": "860点レベル", weak: "苦手復習", retry: "間違えた単語の再挑戦" };
+const MODE_ORDER = ["all", "600", "730", "860", "weak", "retry"];
+const TIME_LIMIT_MS = 10000;
+const POS_LABEL = { noun: "名詞", verb: "動詞", adjective: "形容詞", adverb: "副詞" };
 
-const state = {
-  apiKey: "",
-  materials: "",
-  pdfFiles: [], // [{ name, mimeType, base64 }]
-  format: "",
-  totalQuestions: 5,
-  difficulty: "",
-  currentQuestion: 1,
-  currentQuestionText: "",
-  questions: [], // 生成済みの問題 [{unit,type,question,choices,correctIndex,answer,explanation,trap}]（残りは裏で追加される）
-  currentIndex: 0,
-  // 先に2問だけ生成して開始し、残りを裏で生成するための管理
-  sessionId: 0, // セッションが変わるたびに増やし、古い裏生成の結果を捨てる
-  backgroundStatus: "idle", // "idle" | "pending" | "done" | "error"
-  backgroundError: null,
-  backgroundStartedAt: 0,
-  backgroundEstimateSec: 0,
-  backgroundPromise: null,
-  waitingForRest: false,
-  // 問題生成の文脈（通常は講義資料、似た問題生成では苦手データ要約）
-  generationContext: null,
-  sessionKind: "generated", // "generated" | "weakness" | "reuse"
-  answered: false,
-  history: [],
-  // 選手権モード
-  mode: "normal", // "normal" | "championship"
-  timeLimitSec: 60,
-  score: 0,
-  combo: 0,
-  maxCombo: 0,
-  correctCount: 0,
-  timerId: null,
-  questionStartedAt: 0,
-  remainingSec: 0,
-  timedOut: false,
-  sessionStartedAt: 0,
-  bestScoreChecked: false,
-};
+let selectedLevel = "all";
+let selectedCount = 10;
+let session = null;
+let timerId = null;
+let questionStartedAt = 0;
+let timeLeftMs = TIME_LIMIT_MS;
 
-const els = {
-  setupSection: document.getElementById("setup-section"),
-  quizSection: document.getElementById("quiz-section"),
-  summarySection: document.getElementById("summary-section"),
-  apiKey: document.getElementById("api-key"),
-  modeSelect: document.getElementById("mode-select"),
-  timeLimitGroup: document.getElementById("time-limit-group"),
-  timeLimitSelect: document.getElementById("time-limit-select"),
-  formatSelect: document.getElementById("format-select"),
-  questionCount: document.getElementById("question-count"),
-  difficultySelect: document.getElementById("difficulty-select"),
-  fileInput: document.getElementById("file-input"),
-  clearFileBtn: document.getElementById("clear-file-btn"),
-  materialsText: document.getElementById("materials-text"),
-  startBtn: document.getElementById("start-btn"),
-  setupStatus: document.getElementById("setup-status"),
-  fileStatus: document.getElementById("file-status"),
-  progressLabel: document.getElementById("progress-label"),
-  resetBtn: document.getElementById("reset-btn"),
-  scoreboard: document.getElementById("scoreboard"),
-  scoreValue: document.getElementById("score-value"),
-  comboValue: document.getElementById("combo-value"),
-  timerValue: document.getElementById("timer-value"),
-  timerBarWrap: document.getElementById("timer-bar-wrap"),
-  timerBar: document.getElementById("timer-bar"),
-  questionPhase: document.getElementById("question-phase"),
-  feedbackPhase: document.getElementById("feedback-phase"),
-  feedbackContent: document.getElementById("feedback-content"),
-  scoreFeedback: document.getElementById("score-feedback"),
-  questionReviewBox: document.getElementById("question-review-box"),
-  reviewUserAnswer: document.getElementById("review-user-answer"),
-  reviewQuestionContent: document.getElementById("review-question-content"),
-  questionContent: document.getElementById("question-content"),
-  mcqChoices: document.getElementById("mcq-choices"),
-  textAnswerField: document.getElementById("text-answer-field"),
-  answerInput: document.getElementById("answer-input"),
-  submitAnswerBtn: document.getElementById("submit-answer-btn"),
-  passBtn: document.getElementById("pass-btn"),
-  nextQuestionBtn: document.getElementById("next-question-btn"),
-  quizStatus: document.getElementById("quiz-status"),
-  summaryContent: document.getElementById("summary-content"),
-  resultStats: document.getElementById("result-stats"),
-  retryWrongBtn: document.getElementById("retry-wrong-btn"),
-  weaknessReviewBtn: document.getElementById("weakness-review-btn"),
-  restartSameBtn: document.getElementById("restart-same-btn"),
-  backToSetupBtn: document.getElementById("back-to-setup-btn"),
-  summaryStatus: document.getElementById("summary-status"),
-  setupLoading: document.getElementById("setup-loading"),
-  setupLoadingStage: document.getElementById("setup-loading-stage"),
-  setupLoadingElapsed: document.getElementById("setup-loading-elapsed"),
-  setupLoadingBar: document.getElementById("setup-loading-bar"),
-  waitingPhase: document.getElementById("waiting-phase"),
-  waitingStage: document.getElementById("waiting-stage"),
-  waitingElapsed: document.getElementById("waiting-elapsed"),
-  waitingBar: document.getElementById("waiting-bar"),
-  waitingNote: document.getElementById("waiting-note"),
-  retryRestBtn: document.getElementById("retry-rest-btn"),
-  weaknessSummary: document.getElementById("weakness-summary"),
-  weaknessUnits: document.getElementById("weakness-units"),
-  weaknessStartBtn: document.getElementById("weakness-start-btn"),
-  weaknessSimilarBtn: document.getElementById("weakness-similar-btn"),
-  weaknessClearBtn: document.getElementById("weakness-clear-btn"),
-};
-
-function isChampionship() {
-  return state.mode === "championship";
+function $(id) { return document.getElementById(id); }
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
-
-function injectMathStyles() {
-  if (document.getElementById("exam-math-styles")) return;
-  const style = document.createElement("style");
-  style.id = "exam-math-styles";
-  style.textContent = `
-    .math-op-right {
-      display: inline-flex;
-      align-items: center;
-      vertical-align: middle;
-      margin: 0 0.18em;
-      line-height: 1;
-    }
-    .math-op-sym {
-      font-size: 1.38em;
-      line-height: 1;
-    }
-    .math-op-bounds {
-      display: inline-flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: flex-start;
-      margin-left: 0.08em;
-      min-height: 1.55em;
-      line-height: 1;
-    }
-    .math-op-sup {
-      font-size: 0.68em;
-      line-height: 1.05;
-      transform: translateY(-0.08em);
-    }
-    .math-op-sub {
-      font-size: 0.68em;
-      line-height: 1.05;
-      transform: translateY(0.08em);
-    }
-    .math-bracket-bounds {
-      display: inline-flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: flex-start;
-      vertical-align: middle;
-      margin-left: 0.06em;
-      margin-right: 0.14em;
-      min-height: 1.5em;
-      line-height: 1;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function loadSavedApiKey() {
+function storageGet(key, fallback) {
   try {
-    return (localStorage.getItem(STORAGE_API_KEY) || "").trim();
-  } catch {
-    return "";
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) { return fallback; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+function loadWeak() { return storageGet(WEAK_KEY, {}); }
+function saveWeak(w) { storageSet(WEAK_KEY, w); }
+function loadStats() {
+  return storageGet(STATS_KEY, { answered: 0, correct: 0, streak: 0, lastDate: "" });
+}
+function todayStr(d) {
+  const x = d || new Date();
+  return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+}
+function touchStreak() {
+  const s = loadStats();
+  const today = todayStr();
+  if (s.lastDate === today) return s;
+  const yesterday = todayStr(new Date(Date.now() - 86400000));
+  s.streak = (s.lastDate === yesterday) ? (s.streak || 0) + 1 : 1;
+  s.lastDate = today;
+  storageSet(STATS_KEY, s);
+  return s;
+}
+function recordAnswer(word, isCorrect) {
+  const s = loadStats();
+  s.answered = (s.answered || 0) + 1;
+  if (isCorrect) s.correct = (s.correct || 0) + 1;
+  storageSet(STATS_KEY, s);
+  const weak = loadWeak();
+  const key = word.word.toLowerCase();
+  if (!isCorrect) {
+    const cur = weak[key] || Object.assign({}, word, { wrong: 0, correctStreak: 0 });
+    cur.wrong = (cur.wrong || 0) + 1;
+    cur.correctStreak = 0;
+    cur.lastWrong = new Date().toISOString();
+    weak[key] = cur;
+    saveWeak(weak);
+  } else if (weak[key]) {
+    weak[key].correctStreak = (weak[key].correctStreak || 0) + 1;
+    if (weak[key].correctStreak >= 2) delete weak[key];
+    saveWeak(weak);
   }
 }
 
-function saveApiKey(key) {
-  try {
-    const trimmed = String(key || "").trim();
-    if (trimmed) {
-      localStorage.setItem(STORAGE_API_KEY, trimmed);
-    } else {
-      localStorage.removeItem(STORAGE_API_KEY);
-    }
-  } catch {
-    // ストレージ制限時は無視
-  }
+function loadRecords() {
+  const r = storageGet(RECORDS_KEY, {});
+  return (r && typeof r === "object" && !Array.isArray(r)) ? r : {};
 }
-
-function loadBestScore() {
-  try {
-    const value = Number(localStorage.getItem(STORAGE_BEST_SCORE));
-    return Number.isFinite(value) && value > 0 ? value : 0;
-  } catch {
-    return 0;
-  }
+function recordGroupKey(mode, count) { return mode + "|" + count; }
+function getGroupRecords(mode, count) {
+  const list = loadRecords()[recordGroupKey(mode, count)];
+  return Array.isArray(list) ? list : [];
 }
-
-function saveBestScore(score) {
-  try {
-    localStorage.setItem(STORAGE_BEST_SCORE, String(score));
-  } catch {
-    // ストレージ制限時は無視
-  }
+function sortedByScore(list) {
+  return list.slice().sort((a, b) =>
+    (b.score - a.score) || ((b.accuracy || 0) - (a.accuracy || 0)) ||
+    String(a.date).localeCompare(String(b.date)));
 }
-
-// ---- 苦手克服モード（端末保存） ----
-// 間違えた問題を localStorage に貯め、解き直しと似た問題生成に使う。
-// 保存上限は200件。超えたら克服済みの古いもの、次に古いものから間引く。
-// 2回連続で正解したら克服済み（mastered）として一覧・件数から外す。
-// 克服済みの問題を再び間違えたら、苦手として復活する。
-
-function normalizeQuestionKey(questionText) {
-  return String(questionText || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\s。、,.・「」『』()（）[\]【】:：;；!?！？'"“”‘’]/g, "");
+function formatDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return (d.getMonth() + 1) + "/" + d.getDate() + " " +
+    String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
-
-function loadWeaknessRecords() {
-  try {
-    const raw = localStorage.getItem(STORAGE_WEAKNESS);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (r) => r && typeof r.question === "string" && r.question.trim()
-    );
-  } catch {
-    return [];
-  }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-
-function pruneWeaknessRecords(records) {
-  if (records.length <= WEAKNESS_MAX_RECORDS) return records;
-  const byOldest = (a, b) =>
-    (a.lastAskedAt || a.lastWrongAt || 0) - (b.lastAskedAt || b.lastWrongAt || 0);
-  const mastered = records.filter((r) => r.mastered).sort(byOldest);
-  const active = records.filter((r) => !r.mastered).sort(byOldest);
-  // 克服済みの古いものから先に間引き、それでも多ければ古い苦手から間引く
-  const kept = [...mastered, ...active].slice(
-    records.length - WEAKNESS_MAX_RECORDS
-  );
-  return kept;
+function recordRowHtml(rec, rank) {
+  const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : rank + "位";
+  return '<div class="record-row"><span class="medal">' + medal + '</span>' +
+    '<span class="rec-score">' + rec.score + '点</span>' +
+    '<span>正答率' + rec.accuracy + '%（' + rec.correct + '/' + rec.count + '問）</span>' +
+    '<span class="rec-meta">' + escapeHtml(rec.rank || "") + 'ランク<br>' + formatDate(rec.date) + '</span></div>';
 }
-
-function saveWeaknessRecords(records) {
-  try {
-    localStorage.setItem(
-      STORAGE_WEAKNESS,
-      JSON.stringify(pruneWeaknessRecords(records))
-    );
-  } catch {
-    // ストレージ制限時は無視（アプリは止めない）
-  }
-}
-
-function activeWeaknessRecords() {
-  return loadWeaknessRecords().filter((r) => !r.mastered);
-}
-
-// 採点結果を苦手データに反映する。
-// 不正解・部分点・パスは間違いとして記録し、正解は保存済みの場合のみ
-// 正解回数と連続正解を更新する（2回連続で克服済み）。
-function recordWeaknessResult(q, verdict) {
-  if (!q || !q.question) return;
-  try {
-    const records = loadWeaknessRecords();
-    const key = normalizeQuestionKey(q.question);
-    const now = Date.now();
-    let record = records.find(
-      (r) => normalizeQuestionKey(r.question) === key
-    );
-
-    if (verdict === "correct") {
-      if (!record) return; // 保存されていない問題の正解は記録しない
-      record.correctCount = (record.correctCount || 0) + 1;
-      record.correctStreak = (record.correctStreak || 0) + 1;
-      record.lastAskedAt = now;
-      if (record.correctStreak >= 2) {
-        record.mastered = true;
-      }
-    } else {
-      if (!record) {
-        record = {
-          unit: q.unit || "総合",
-          question: q.question,
-          choices: Array.isArray(q.choices) ? [...q.choices] : [],
-          correctIndex:
-            typeof q.correctIndex === "number" ? q.correctIndex : -1,
-          answer: q.answer || "",
-          explanation: q.explanation || "",
-          trap: q.trap || "",
-          type: q.type === "text" ? "text" : "choice",
-          wrongCount: 0,
-          correctCount: 0,
-          correctStreak: 0,
-          lastWrongAt: 0,
-          lastAskedAt: 0,
-          mastered: false,
-        };
-        records.push(record);
-      }
-      // 最新の問題内容（選択肢の並びなど）で上書きする
-      record.unit = q.unit || record.unit || "総合";
-      record.choices = Array.isArray(q.choices) ? [...q.choices] : [];
-      record.correctIndex =
-        typeof q.correctIndex === "number" ? q.correctIndex : -1;
-      record.answer = q.answer || record.answer || "";
-      record.explanation = q.explanation || record.explanation || "";
-      record.trap = q.trap || "";
-      record.type = q.type === "text" ? "text" : "choice";
-      record.wrongCount = (record.wrongCount || 0) + 1;
-      record.correctStreak = 0;
-      record.lastWrongAt = now;
-      record.lastAskedAt = now;
-      record.mastered = false;
-    }
-    saveWeaknessRecords(records);
-  } catch {
-    // 保存に失敗しても採点・進行は止めない
-  }
-}
-
-function weaknessTopUnits(records, limit = 5) {
-  const totals = new Map();
-  for (const r of records) {
-    const unit = r.unit || "総合";
-    totals.set(unit, (totals.get(unit) || 0) + (r.wrongCount || 0));
-  }
-  return [...totals.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit);
-}
-
-function renderWeaknessBox() {
-  if (!els.weaknessSummary) return;
-  const active = activeWeaknessRecords();
-  const hasData = active.length > 0;
-  if (hasData) {
-    els.weaknessSummary.textContent = `苦手な問題が${active.length}件保存されています。`;
-    if (els.weaknessUnits) {
-      const tops = weaknessTopUnits(active)
-        .map(([unit, count]) => `${unit}（間違い${count}回）`)
-        .join("、");
-      els.weaknessUnits.textContent = tops ? `苦手単元：${tops}` : "";
-    }
-  } else {
-    els.weaknessSummary.textContent =
-      "まだ苦手データがありません。小テストで間違えた問題がここに貯まります。";
-    if (els.weaknessUnits) els.weaknessUnits.textContent = "";
-  }
-  if (els.weaknessStartBtn) els.weaknessStartBtn.disabled = !hasData;
-  if (els.weaknessSimilarBtn) els.weaknessSimilarBtn.disabled = !hasData;
-  if (els.weaknessClearBtn) els.weaknessClearBtn.disabled = !hasData;
-}
-
-function setupApiKeyAutoMode() {
-  const savedKey = loadSavedApiKey();
-  state.apiKey = savedKey;
-
-  if (!els.apiKey) return;
-
-  if (savedKey) {
-    els.apiKey.value = savedKey;
-  }
-
-  const wrapper =
-    els.apiKey.closest(".form-group, .field, .input-group, p, div") || els.apiKey;
-  if (wrapper && wrapper !== els.setupSection) {
-    wrapper.classList.add("hidden");
-  } else {
-    els.apiKey.classList.add("hidden");
-  }
-
-  const toggleBtn = document.createElement("button");
-  toggleBtn.type = "button";
-  toggleBtn.id = "toggle-api-key-btn";
-  toggleBtn.textContent = savedKey ? "APIキーを変更" : "APIキーを設定";
-  toggleBtn.className = "api-key-toggle-btn";
-
-  toggleBtn.addEventListener("click", () => {
-    const isHidden = wrapper.classList.contains("hidden");
-    if (isHidden) {
-      wrapper.classList.remove("hidden");
-      els.apiKey.value = loadSavedApiKey();
-      els.apiKey.focus();
-      toggleBtn.textContent = "APIキーを保存して隠す";
-    } else {
-      const nextKey = els.apiKey.value.trim();
-      saveApiKey(nextKey);
-      state.apiKey = nextKey;
-      wrapper.classList.add("hidden");
-      toggleBtn.textContent = nextKey ? "APIキーを変更" : "APIキーを設定";
-      els.setupStatus.textContent = nextKey
-        ? "APIキーを保存しました（次回から自動入力されます）。"
-        : "APIキーを削除しました。";
-    }
-  });
-
-  els.apiKey.addEventListener("input", () => {
-    const nextKey = els.apiKey.value.trim();
-    saveApiKey(nextKey);
-    state.apiKey = nextKey;
-    toggleBtn.textContent = nextKey ? "APIキーを変更" : "APIキーを設定";
-  });
-
-  if (wrapper && wrapper.parentNode) {
-    wrapper.parentNode.insertBefore(toggleBtn, wrapper);
-  }
-}
-
-function setupModeSelect() {
-  if (!els.modeSelect || !els.timeLimitGroup) return;
-  const sync = () => {
-    els.timeLimitGroup.classList.toggle(
-      "hidden",
-      els.modeSelect.value !== "championship"
-    );
+function saveSessionRecord(rank) {
+  const total = session.questions.length;
+  const rec = {
+    id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+    mode: session.modeKey,
+    modeLabel: session.modeLabel,
+    count: total,
+    score: session.score,
+    correct: session.correctCount,
+    accuracy: total ? Math.round(100 * session.correctCount / total) : 0,
+    maxCombo: session.maxCombo,
+    rank: rank,
+    date: new Date().toISOString()
   };
-  els.modeSelect.addEventListener("change", sync);
-  sync();
+  const all = loadRecords();
+  const key = recordGroupKey(rec.mode, rec.count);
+  const prev = Array.isArray(all[key]) ? all[key] : [];
+  const prevBest = prev.length ? Math.max.apply(null, prev.map(r => r.score)) : null;
+  const next = prev.concat([rec]).slice(-RECORDS_CAP);
+  all[key] = next;
+  storageSet(RECORDS_KEY, all);
+  const position = sortedByScore(next).findIndex(r => r.id === rec.id) + 1;
+  return { rec: rec, position: position, prevBest: prevBest, isFirst: prev.length === 0 };
 }
-
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      const base64 = result.includes(",") ? result.split(",")[1] : result;
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error("ファイルの読み込みに失敗しました。"));
-    reader.readAsDataURL(file);
-  });
-}
-
-function formatMathText(text) {
-  if (!text) return "";
-  return String(text)
-    .replace(/\$\$([\s\S]*?)\$\$/g, "$1")
-    .replace(/\$([^$\n]+)\$/g, "$1")
-    .replace(/\\times/g, "×")
-    .replace(/\\div/g, "÷")
-    .replace(/\\cdot/g, "·")
-    .replace(/\\pm/g, "±")
-    .replace(/\\neq/g, "≠")
-    .replace(/\\leq/g, "≤")
-    .replace(/\\geq/g, "≥")
-    .replace(/\\infty/g, "∞")
-    .replace(/\\int/g, "∫")
-    .replace(/\\sum/g, "∑")
-    .replace(/\\log/g, "log")
-    .replace(/\\ln/g, "ln")
-    .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
-    .replace(/\\sqrt/g, "√")
-    .replace(/\s*の2乗/g, "²")
-    .replace(/\s*の3乗/g, "³")
-    .replace(/\^2\b/g, "²")
-    .replace(/\^3\b/g, "³");
-}
-
-function buildStackedOperatorHtml(symbol, upperText, lowerText) {
-  const upperHtml = upperText
-    ? `<span class="math-op-sup">${escapeHtml(upperText.trim())}</span>`
-    : `<span class="math-op-sup">&nbsp;</span>`;
-  const lowerHtml = lowerText
-    ? `<span class="math-op-sub">${escapeHtml(lowerText.trim())}</span>`
-    : `<span class="math-op-sub">&nbsp;</span>`;
-  return `<span class="math-op-right"><span class="math-op-sym">${escapeHtml(symbol)}</span><span class="math-op-bounds">${upperHtml}${lowerHtml}</span></span>`;
-}
-
-function buildBracketBoundsHtml(upperText, lowerText) {
-  const upperHtml = upperText
-    ? `<span class="math-op-sup">${escapeHtml(upperText.trim())}</span>`
-    : `<span class="math-op-sup">&nbsp;</span>`;
-  const lowerHtml = lowerText
-    ? `<span class="math-op-sub">${escapeHtml(lowerText.trim())}</span>`
-    : `<span class="math-op-sub">&nbsp;</span>`;
-  return `]<span class="math-bracket-bounds">${upperHtml}${lowerHtml}</span>`;
-}
-
-function renderMathHtml(text) {
-  const normalized = formatMathText(text);
-  if (!normalized) return "";
-
-  const tokens = [];
-  const stash = (html) => {
-    const token = `@@MATHTOKEN${tokens.length}@@`;
-    tokens.push(html);
-    return token;
-  };
-
-  let working = normalized;
-
-  working = working.replace(
-    /∫\s*[\(\[]\s*([^→,\]]+?)\s*(?:→|,|〜|~)\s*([^\)\]]+?)\s*[\)\]]/g,
-    (_, lower, upper) => stash(buildStackedOperatorHtml("∫", upper, lower))
-  );
-
-  working = working.replace(
-    /∑\s*[\(\[]\s*([^→,.\]]+?)\s*(?:→|,|\.\.|〜|~)\s*([^\)\]]+?)\s*[\)\]]/g,
-    (_, lower, upper) => stash(buildStackedOperatorHtml("∑", upper, lower))
-  );
-
-  working = working.replace(
-    /\]\s*[\(\[]\s*([^→,\]]+?)\s*(?:→|,|〜|~)\s*([^\)\]]+?)\s*[\)\]]/g,
-    (_, lower, upper) => stash(buildBracketBoundsHtml(upper, lower))
-  );
-
-  let html = escapeHtml(working).replace(/\r?\n/g, "<br>");
-  tokens.forEach((snippet, idx) => {
-    html = html.replace(`@@MATHTOKEN${idx}@@`, snippet);
-  });
-  return html;
-}
-
-function setMathContent(el, text) {
-  if (!el) return;
-  el.innerHTML = renderMathHtml(text);
-}
-
-// ---- 生成所要時間の記録と目安（残り時間表示用） ----
-// 過去の生成にかかった時間を「1問あたり秒数」として保存し、
-// 次回の目安 = 基礎時間 + 1問あたり秒数 × 問題数（資料サイズで補正）で出す。
-// 記録がなければ初期目安（2問で約15秒）を使う。
-const GENERATION_BASE_SEC = 5;
-const GENERATION_DEFAULT_PER_QUESTION_SEC = 5;
-
-function loadGenerationTimingStats() {
-  try {
-    const raw = localStorage.getItem(STORAGE_GENERATION_TIMING);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function saveGenerationTimingStats(stats) {
-  try {
-    localStorage.setItem(STORAGE_GENERATION_TIMING, JSON.stringify(stats));
-  } catch {
-    // ストレージ制限時は無視（目安は初期値のまま）
-  }
-}
-
-// 現在の生成文脈での資料サイズ（おおよそのバイト数）
-function currentMaterialSizeBytes() {
-  const ctx = state.generationContext || {};
-  const includePdf = ctx.includePdf !== false;
-  const materialsText =
-    typeof ctx.materials === "string" ? ctx.materials : state.materials;
-  let bytes = (materialsText || "").length * 2;
-  if (includePdf && Array.isArray(state.pdfFiles)) {
-    for (const pdf of state.pdfFiles) {
-      bytes += (pdf.base64 || "").length;
-    }
-  }
-  return bytes;
-}
-
-// 資料が大きいほど少し長めに見積もる（最大で約1.45倍まで）
-function materialSizeFactor(bytes) {
-  const kb = Math.max(0, Number(bytes) || 0) / 1024;
-  if (kb <= 50) return 1;
-  return Math.min(1.45, 1 + Math.log10(kb / 50) * 0.18);
-}
-
-function estimateGenerationSec(count, kind) {
-  const questionCount = Math.max(1, Number(count) || 1);
-  const stats = loadGenerationTimingStats();
-  const kindStats = stats?.kinds?.[kind];
-  const overallStats = stats?.overall;
-  const perQuestionSec =
-    Number(kindStats?.perQuestionSec) > 0
-      ? Number(kindStats.perQuestionSec)
-      : Number(overallStats?.perQuestionSec) > 0
-        ? Number(overallStats.perQuestionSec)
-        : GENERATION_DEFAULT_PER_QUESTION_SEC;
-  const estimate =
-    (GENERATION_BASE_SEC + perQuestionSec * questionCount) *
-    materialSizeFactor(currentMaterialSizeBytes());
-  return Math.min(180, Math.max(5, estimate));
-}
-
-// 生成が完了したら実際の所要時間を記録し、次回の目安に反映する
-function recordGenerationTiming(count, durationSec, kind) {
-  const questionCount = Math.max(1, Number(count) || 1);
-  const duration = Number(durationSec);
-  if (!Number.isFinite(duration) || duration <= 0) return;
-  // 資料サイズ補正分を割り戻して、基準サイズでの1問あたり秒数にする
-  const normalizedSec = duration / materialSizeFactor(currentMaterialSizeBytes());
-  const samplePerQuestion = Math.min(
-    30,
-    Math.max(1, (normalizedSec - GENERATION_BASE_SEC) / questionCount)
-  );
-  const stats = loadGenerationTimingStats() || { overall: null, kinds: {} };
-  if (!stats.kinds || typeof stats.kinds !== "object") stats.kinds = {};
-  const updateEntry = (entry) => {
-    if (!entry || !(Number(entry.perQuestionSec) > 0)) {
-      return { perQuestionSec: samplePerQuestion, samples: 1 };
-    }
-    // 直近の実績を重めに反映する指数移動平均
-    const alpha = 0.4;
-    return {
-      perQuestionSec:
-        Number(entry.perQuestionSec) * (1 - alpha) + samplePerQuestion * alpha,
-      samples: (Number(entry.samples) || 0) + 1,
-    };
-  };
-  stats.overall = updateEntry(stats.overall);
-  if (kind) stats.kinds[kind] = updateEntry(stats.kinds[kind]);
-  saveGenerationTimingStats(stats);
-}
-
-// ---- 問題生成中のローディング表示 ----
-// 経過時間ではなく「目安 あと約○秒」を表示する。目安を超えたら
-// マイナス表示にはせず「まもなく完了します…」等に切り替える。
-// バーは目安に対する進捗で進め、完了までは90〜95%で頭打ちにする。
-function createLoadingIndicator(containerEl, stageEl, elapsedEl, barEl, stages) {
-  let timerId = null;
-  let startedAt = 0;
-  let estimateSec = 15;
-  let stageOverride = "";
-  let paused = false;
-
-  const render = () => {
-    const elapsedSec = Math.max(0, (Date.now() - startedAt) / 1000);
-    const remainingSec = estimateSec - elapsedSec;
-    if (stageEl) {
-      let stage = stageOverride;
-      if (!stage) {
-        const ratio = estimateSec > 0 ? elapsedSec / estimateSec : 1;
-        stage = stages[stages.length - 1].text;
-        for (const item of stages) {
-          if (ratio < item.untilRatio) {
-            stage = item.text;
-            break;
-          }
-        }
-      }
-      stageEl.textContent = stage;
-    }
-    if (elapsedEl) {
-      if (paused) {
-        elapsedEl.textContent = "";
-      } else if (remainingSec > 0) {
-        elapsedEl.textContent = `目安 あと約${Math.ceil(remainingSec)}秒`;
-      } else if (remainingSec > -10) {
-        elapsedEl.textContent = "まもなく完了します…";
-      } else {
-        elapsedEl.textContent =
-          "混み合っているようです。もう少しお待ちください";
-      }
-    }
-    if (barEl) {
-      let width;
-      if (elapsedSec <= estimateSec) {
-        const ratio = estimateSec > 0 ? elapsedSec / estimateSec : 1;
-        width = 5 + 85 * Math.pow(ratio, 0.9);
-      } else {
-        // 目安を超えたら90%から95%へゆっくり近づく（100%にはしない）
-        width = 90 + 5 * (1 - Math.exp(-(elapsedSec - estimateSec) / 20));
-      }
-      barEl.style.width = `${Math.min(95, Math.max(2, width))}%`;
-    }
-  };
-
-  return {
-    // start() / start(開始時刻) / start({ startedAt, estimateSec })
-    start(options) {
-      this.stop();
-      if (typeof options === "number") {
-        startedAt = options;
-        estimateSec = 15;
-      } else if (options && typeof options === "object") {
-        startedAt = options.startedAt || Date.now();
-        estimateSec =
-          Number(options.estimateSec) > 0 ? Number(options.estimateSec) : 15;
-      } else {
-        startedAt = Date.now();
-        estimateSec = 15;
-      }
-      stageOverride = "";
-      paused = false;
-      if (containerEl) containerEl.classList.remove("hidden");
-      render();
-      timerId = setInterval(render, 250);
-    },
-    setStage(text) {
-      stageOverride = text || "";
-      render();
-    },
-    // リトライ・作り直しが入ったら目安を延長して不自然な表示を避ける
-    noteRetry(message) {
-      const text = String(message || "");
-      if (!/再試行|作り直し/.test(text)) return 0;
-      const waitMatch = text.match(/(\d+)秒待って/);
-      const waitSec = waitMatch ? Number(waitMatch[1]) : 0;
-      const addedSec = waitSec + 8;
-      estimateSec += addedSec;
-      render();
-      return addedSec;
-    },
-    extendEstimate(addSec) {
-      if (Number(addSec) > 0) estimateSec += Number(addSec);
-      render();
-    },
-    // エラー表示時はカウントダウンを止め、残り時間表示を消す
-    pauseForError() {
-      paused = true;
-      if (timerId !== null) {
-        clearInterval(timerId);
-        timerId = null;
-      }
-      if (elapsedEl) elapsedEl.textContent = "";
-    },
-    stop(hide = true) {
-      if (timerId !== null) {
-        clearInterval(timerId);
-        timerId = null;
-      }
-      if (hide && containerEl) containerEl.classList.add("hidden");
-    },
-    get running() {
-      return timerId !== null;
-    },
-    get estimateSec() {
-      return estimateSec;
-    },
-  };
-}
-
-const setupLoading = createLoadingIndicator(
-  els.setupLoading,
-  els.setupLoadingStage,
-  els.setupLoadingElapsed,
-  els.setupLoadingBar,
-  [
-    { untilRatio: 0.2, text: "資料を読み込んでいます…" },
-    { untilRatio: 0.85, text: "問題を作っています…" },
-    { untilRatio: Infinity, text: "選択肢と解説を整えています…" },
-  ]
-);
-
-const waitingLoading = createLoadingIndicator(
-  els.waitingPhase,
-  els.waitingStage,
-  els.waitingElapsed,
-  els.waitingBar,
-  [
-    { untilRatio: 0.85, text: "残りの問題を作っています…" },
-    { untilRatio: Infinity, text: "残りの問題の選択肢と解説を整えています…" },
-  ]
-);
-
-// ---- 選手権モード：スコア・コンボ・タイマー ----
-
-function comboMultiplier(combo) {
-  if (combo >= 5) return 2.0;
-  if (combo >= 3) return 1.5;
-  if (combo >= 2) return 1.2;
-  return 1.0;
-}
-
-function updateScoreboard() {
-  if (!els.scoreboard) return;
-  els.scoreboard.classList.toggle("hidden", !isChampionship());
-  if (els.timerBarWrap) {
-    els.timerBarWrap.classList.toggle(
-      "hidden",
-      !isChampionship() || state.timeLimitSec <= 0
-    );
-  }
-  if (els.scoreValue) els.scoreValue.textContent = String(state.score);
-  if (els.comboValue) {
-    els.comboValue.textContent =
-      state.combo > 0 ? `${state.combo}（×${comboMultiplier(state.combo).toFixed(1)}）` : "0";
-  }
-  updateTimerDisplay();
-}
-
-function updateTimerDisplay() {
-  if (!els.timerValue) return;
-  els.timerValue.classList.remove("timer-warning", "timer-expired");
-  const setBar = (ratio, expired) => {
-    if (!els.timerBar) return;
-    els.timerBar.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
-    els.timerBar.classList.toggle("timer-bar-expired", !!expired);
-    els.timerBar.classList.toggle(
-      "timer-bar-warning",
-      !expired && state.remainingSec <= 10
-    );
-  };
-  if (!isChampionship() || state.timeLimitSec <= 0) {
-    els.timerValue.textContent = "なし";
-    setBar(0, false);
+function renderHomeRecords() {
+  const mode = selectedLevel;
+  const label = MODE_LABELS[mode] || mode;
+  $("home-record-title").textContent = label + "・" + selectedCount + "問の記録（同じモード・同じ問題数で比較）";
+  const list = getGroupRecords(mode, selectedCount);
+  const body = $("home-record-body");
+  if (!list.length) {
+    body.innerHTML = '<p class="note">まだ記録がありません。1回プレイすると前回の記録とTOP3がここに表示されます。</p>';
     return;
   }
-  if (state.timedOut) {
-    els.timerValue.textContent = "時間切れ（回答できます）";
-    els.timerValue.classList.add("timer-expired");
-    setBar(0, true);
+  const prev = list[list.length - 1];
+  let html = '<h3>前回の記録</h3><div class="record-prev">スコア <b>' + prev.score + '点</b> ・ 正答率' +
+    prev.accuracy + '%（' + prev.correct + '/' + prev.count + '問）・ ' + escapeHtml(prev.rank || "") +
+    'ランク ・ 最大' + prev.maxCombo + 'コンボ<br><span class="note">' + formatDate(prev.date) + '</span></div>';
+  html += '<h3>TOP3</h3>' + sortedByScore(list).slice(0, 3).map((r, i) => recordRowHtml(r, i + 1)).join("");
+  body.innerHTML = html;
+}
+function renderRecords() {
+  const all = loadRecords();
+  const groups = [];
+  MODE_ORDER.forEach(mode => {
+    const counts = Object.keys(all)
+      .filter(k => k.indexOf(mode + "|") === 0)
+      .map(k => parseInt(k.split("|")[1], 10))
+      .filter(n => !isNaN(n))
+      .sort((a, b) => a - b);
+    counts.forEach(count => {
+      const list = all[recordGroupKey(mode, count)];
+      if (Array.isArray(list) && list.length) groups.push({ mode: mode, count: count, list: list });
+    });
+  });
+  const box = $("records-list");
+  if (!groups.length) {
+    box.innerHTML = '<p class="note">まだ記録がありません。プレイを終えると、モード・問題数ごとにTOP3と履歴がここに表示されます。</p>';
     return;
   }
-  const sec = Math.max(0, Math.ceil(state.remainingSec));
-  els.timerValue.textContent = `${sec}秒`;
-  if (sec <= 10) els.timerValue.classList.add("timer-warning");
-  setBar(state.remainingSec / state.timeLimitSec, false);
+  box.innerHTML = groups.map(g => {
+    const label = (g.list[0] && g.list[0].modeLabel) || MODE_LABELS[g.mode] || g.mode;
+    const top3 = sortedByScore(g.list).slice(0, 3).map((r, i) => recordRowHtml(r, i + 1)).join("");
+    const recent = g.list.slice(-10).reverse().map(r =>
+      '<div class="record-row"><span class="rec-score">' + r.score + '点</span>' +
+      '<span>正答率' + r.accuracy + '%（' + r.correct + '/' + r.count + '問）</span>' +
+      '<span class="rec-meta">' + escapeHtml(r.rank || "") + 'ランク・最大' + r.maxCombo + 'コンボ<br>' + formatDate(r.date) + '</span></div>'
+    ).join("");
+    return '<h3>' + escapeHtml(label) + '・' + g.count + '問</h3><p class="note">TOP3</p>' + top3 +
+      '<p class="note">直近の履歴</p>' + recent;
+  }).join("");
 }
-
+function openRecords() {
+  stopTimer();
+  renderRecords();
+  showScreen("records");
+}
+function confusing(a, b) {
+  const x = String(a).replace(/[（）()・\s]/g, "");
+  const y = String(b).replace(/[（）()・\s]/g, "");
+  if (x === y) return true;
+  if (x.includes(y) || y.includes(x)) return true;
+  if (x.slice(0, 2) === y.slice(0, 2)) return true;
+  return false;
+}
+function buildChoices(word) {
+  const pools = [
+    WORDS.filter(w => w.level === word.level && w.pos === word.pos && w.word !== word.word),
+    WORDS.filter(w => w.level === word.level && w.word !== word.word),
+    WORDS.filter(w => w.word !== word.word)
+  ];
+  const picked = [];
+  for (const pool of pools) {
+    for (const cand of shuffle(pool)) {
+      if (picked.length >= 3) break;
+      if (picked.some(p => p.meaning === cand.meaning)) continue;
+      if (confusing(cand.meaning, word.meaning)) continue;
+      if (picked.some(p => confusing(p.meaning, cand.meaning))) continue;
+      picked.push(cand);
+    }
+    if (picked.length >= 3) break;
+  }
+  return shuffle([word].concat(picked)).map(w => ({ meaning: w.meaning, isCorrect: w.word === word.word }));
+}
+function makeQuestions(words) {
+  return words.map(w => ({ word: w, choices: buildChoices(w) }));
+}
+function showScreen(name) {
+  ["home", "quiz", "result", "records"].forEach(n => {
+    $("screen-" + n).classList.toggle("hidden", n !== name);
+  });
+}
+function refreshHome() {
+  const weak = loadWeak();
+  const weakCount = Object.keys(weak).length;
+  $("weak-count").textContent = String(weakCount);
+  $("weak-start-btn").disabled = weakCount === 0;
+  $("weak-delete-btn").disabled = weakCount === 0;
+  const s = loadStats();
+  $("stat-answered").textContent = String(s.answered || 0);
+  $("stat-accuracy").textContent = s.answered ? Math.round(100 * (s.correct || 0) / s.answered) + "%" : "-";
+  $("stat-streak").textContent = String(s.streak || 0);
+  $("word-total").textContent = String(WORDS.length);
+  renderHomeRecords();
+}
+function goHome() {
+  stopTimer();
+  session = null;
+  refreshHome();
+  showScreen("home");
+}
+function startSession(words, modeLabel, modeKey) {
+  if (!words.length) return;
+  touchStreak();
+  session = {
+    questions: makeQuestions(words),
+    index: 0,
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    correctCount: 0,
+    wrongWords: [],
+    modeLabel: modeLabel || "",
+    modeKey: modeKey || "all",
+    recordSaved: false
+  };
+  showScreen("quiz");
+  renderQuestion();
+}
+function startNormal() {
+  const pool = selectedLevel === "all" ? WORDS : WORDS.filter(w => String(w.level) === String(selectedLevel));
+  const picked = shuffle(pool).slice(0, Math.min(selectedCount, pool.length));
+  startSession(picked, selectedLevel === "all" ? "全レベル混合" : selectedLevel + "点レベル", selectedLevel);
+}
+function startWeak() {
+  const weak = Object.values(loadWeak());
+  const picked = shuffle(weak).slice(0, Math.min(selectedCount, weak.length));
+  startSession(picked, "苦手復習", "weak");
+}
 function stopTimer() {
-  if (state.timerId !== null) {
-    clearInterval(state.timerId);
-    state.timerId = null;
-  }
+  if (timerId !== null) { clearInterval(timerId); timerId = null; }
 }
-
 function startTimer() {
   stopTimer();
-  state.timedOut = false;
-  state.questionStartedAt = Date.now();
-  state.remainingSec = state.timeLimitSec;
-  updateTimerDisplay();
-  if (!isChampionship() || state.timeLimitSec <= 0) return;
-  state.timerId = setInterval(() => {
-    const elapsed = (Date.now() - state.questionStartedAt) / 1000;
-    state.remainingSec = state.timeLimitSec - elapsed;
-    if (state.remainingSec <= 0) {
-      state.remainingSec = 0;
-      state.timedOut = true;
+  questionStartedAt = Date.now();
+  timeLeftMs = TIME_LIMIT_MS;
+  updateTimerBar();
+  timerId = setInterval(() => {
+    timeLeftMs = TIME_LIMIT_MS - (Date.now() - questionStartedAt);
+    if (timeLeftMs <= 0) {
+      timeLeftMs = 0;
       stopTimer();
-      // 時間切れでも答えは見せず、自動で次へ進まない。回答はそのまま可能。
-      els.quizStatus.textContent =
-        "時間切れです（時間ボーナスはなくなります）。答えは表示されません。そのまま回答してください。";
+      $("timer-note").textContent = "時間切れ（速さボーナスなし）。答えを選んでください。";
     }
-    updateTimerDisplay();
-  }, 250);
+    updateTimerBar();
+  }, 100);
 }
-
-function resetChampionshipState() {
-  stopTimer();
-  state.score = 0;
-  state.combo = 0;
-  state.maxCombo = 0;
-  state.correctCount = 0;
-  state.timedOut = false;
-  state.remainingSec = state.timeLimitSec;
-  state.sessionStartedAt = Date.now();
-  state.bestScoreChecked = false;
-  updateScoreboard();
+function updateTimerBar() {
+  $("timer-bar").style.width = Math.max(0, Math.min(100, 100 * timeLeftMs / TIME_LIMIT_MS)) + "%";
 }
-
-// 判定に応じてスコア・コンボを更新し、表示用メッセージを返す
-function applyScore(verdict) {
-  if (!isChampionship()) return "";
-  let points = 0;
-  let message = "";
-  const timeBonus =
-    state.timeLimitSec > 0 && !state.timedOut
-      ? Math.floor(Math.max(0, state.remainingSec)) * 2
-      : 0;
-  if (verdict === "correct") {
-    state.combo += 1;
-    state.maxCombo = Math.max(state.maxCombo, state.combo);
-    state.correctCount += 1;
-    const multiplier = comboMultiplier(state.combo);
-    points = Math.round((100 + timeBonus) * multiplier);
-    message = `正解！ +${points}点（基本100点＋時間ボーナス${timeBonus}点）×コンボ倍率${multiplier.toFixed(1)}`;
-  } else if (verdict === "partial") {
-    state.combo = 0;
-    points = Math.round((50 + timeBonus / 2) * 1.0);
-    message = `惜しい！ +${points}点（部分点）`;
-  } else {
-    state.combo = 0;
-    points = 0;
-    message = verdict === "pass" ? "パス（+0点）" : "不正解（+0点）";
-  }
-  state.score += points;
-  updateScoreboard();
-  return message;
-}
-
-function rankForAccuracy(accuracy) {
-  if (accuracy >= 0.9) return "S";
-  if (accuracy >= 0.75) return "A";
-  if (accuracy >= 0.6) return "B";
-  return "C";
-}
-
-function wrongHistoryItems() {
-  return state.history.filter((item) => item.verdict !== "correct");
-}
-
-function renderResultStats() {
-  if (!els.resultStats) return;
-  const total = state.history.length;
-  if (!total) {
-    els.resultStats.classList.add("hidden");
-    els.resultStats.innerHTML = "";
-    return;
-  }
-  const accuracy = state.correctCount / total;
-  const accuracyPct = Math.round(accuracy * 100);
-  const elapsedSec = Math.max(
-    0,
-    Math.round((Date.now() - state.sessionStartedAt) / 1000)
-  );
-  const elapsedLabel =
-    elapsedSec >= 60
-      ? `${Math.floor(elapsedSec / 60)}分${elapsedSec % 60}秒`
-      : `${elapsedSec}秒`;
-
-  let bestLine = "";
-  if (isChampionship() && !state.bestScoreChecked) {
-    state.bestScoreChecked = true;
-    const previousBest = loadBestScore();
-    if (state.score > previousBest) {
-      saveBestScore(state.score);
-      bestLine =
-        previousBest > 0
-          ? `自己ベスト更新！（これまで ${previousBest}点 → ${state.score}点）`
-          : `自己ベストを記録しました（${state.score}点）`;
-    } else {
-      bestLine = `最高スコア：${previousBest}点`;
-    }
-  } else if (isChampionship()) {
-    bestLine = `最高スコア：${loadBestScore()}点`;
-  }
-
-  const rank = rankForAccuracy(accuracy);
-  els.resultStats.innerHTML = isChampionship()
-    ? `<div class="rank">ランク ${rank}</div>
-       <p class="stats-line">スコア ${state.score}点 ／ 正答率 ${accuracyPct}%（${state.correctCount}/${total}問）</p>
-       <p class="stats-line">最大コンボ ${state.maxCombo} ／ かかった時間 ${elapsedLabel}</p>
-       ${bestLine ? `<p class="best-line">${escapeHtml(bestLine)}</p>` : ""}`
-    : `<p class="stats-line">正答率 ${accuracyPct}%（${state.correctCount}/${total}問）／ かかった時間 ${elapsedLabel}</p>`;
-  els.resultStats.classList.remove("hidden");
-
-  if (els.retryWrongBtn) {
-    const wrongCount = wrongHistoryItems().length;
-    els.retryWrongBtn.classList.toggle("hidden", wrongCount === 0);
-    els.retryWrongBtn.textContent = `間違えた問題だけ再挑戦（${wrongCount}問）`;
-  }
-}
-
-// ---- Gemini API（構造化出力 / JSON） ----
-// タグ方式の解析はやめ、responseSchema で決まった形のJSONだけを受け取る。
-// 解析・検証に失敗したら1回だけ自動リトライし、それでもだめなら
-// 分かりやすいエラーを表示する（切れた断片を問題文として表示しない）。
-
-// 出題形式に合わせてスキーマ自体を絞る。
-// 4択設定なら type は "choice" のみ・選択肢はちょうど4つ、
-// 記述式設定なら type は "text" のみ・選択肢は空、という形しか返せなくする。
-function buildQuestionSetSchema(format, totalQuestions) {
-  const isChoiceOnly = format.startsWith("4択問題");
-  const isTextOnly = format.startsWith("記述式");
-  return {
-    type: "OBJECT",
-    properties: {
-      questions: {
-        type: "ARRAY",
-        minItems: totalQuestions,
-        maxItems: totalQuestions,
-        items: {
-          type: "OBJECT",
-          properties: {
-            unit: { type: "STRING" },
-            type: {
-              type: "STRING",
-              enum: isChoiceOnly ? ["choice"] : isTextOnly ? ["text"] : ["choice", "text"],
-            },
-            question: { type: "STRING" },
-            choices: {
-              type: "ARRAY",
-              items: { type: "STRING" },
-              minItems: isTextOnly ? 0 : isChoiceOnly ? 4 : 0,
-              maxItems: isTextOnly ? 0 : 4,
-            },
-            correctIndex: {
-              type: "INTEGER",
-              minimum: isTextOnly ? -1 : isChoiceOnly ? 0 : -1,
-              maximum: isTextOnly ? -1 : 3,
-            },
-            answer: { type: "STRING" },
-            explanation: { type: "STRING" },
-            trap: { type: "STRING" },
-          },
-          required: [
-            "unit",
-            "type",
-            "question",
-            "choices",
-            "correctIndex",
-            "answer",
-            "explanation",
-            "trap",
-          ],
-          propertyOrdering: [
-            "unit",
-            "type",
-            "question",
-            "choices",
-            "correctIndex",
-            "answer",
-            "explanation",
-            "trap",
-          ],
-        },
-      },
-    },
-    required: ["questions"],
-  };
-}
-
-const GRADE_SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    verdict: {
-      type: "STRING",
-      enum: ["correct", "partial", "incorrect"],
-    },
-    feedback: { type: "STRING" },
-  },
-  required: ["verdict", "feedback"],
-  propertyOrdering: ["verdict", "feedback"],
-};
-
-const SUMMARY_SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    summary: { type: "STRING" },
-    reviewPoints: { type: "ARRAY", items: { type: "STRING" } },
-  },
-  required: ["summary", "reviewPoints"],
-  propertyOrdering: ["summary", "reviewPoints"],
-};
-
-function friendlyApiError(status, errText) {
-  let detail = "";
-  try {
-    detail = JSON.parse(errText)?.error?.message || "";
-  } catch {
-    detail = String(errText || "").slice(0, 200);
-  }
-  if (status === 400 && /api key/i.test(detail)) {
-    return "APIキーが正しくないようです。「APIキーを変更」から確認してください。";
-  }
-  if (status === 429) {
-    return "APIの利用上限に達しました。少し時間をおいてからもう一度お試しください。";
-  }
-  if (status === 503 || status >= 500) {
-    return "モデルが混雑しています。少し時間をおいてからもう一度お試しください。";
-  }
-  return `APIエラー (${status})${detail ? `: ${detail}` : ""}`;
-}
-
-// JSONを1回だけ取得する。解析できない場合は例外を投げる（リトライは呼び出し側）。
-async function callGeminiJsonOnce(systemInstruction, userPrompt, schema, options = {}, modelName = MODEL_NAME) {
-  const activeKey = (state.apiKey || loadSavedApiKey() || "").trim();
-  if (!activeKey) {
-    throw new Error("APIキーが未設定です。「APIキーを設定」から入力してください。");
-  }
-  state.apiKey = activeKey;
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(activeKey)}`;
-
-  const parts = [];
-  if (options.includePdf && Array.isArray(state.pdfFiles) && state.pdfFiles.length > 0) {
-    for (const pdf of state.pdfFiles) {
-      parts.push({
-        inline_data: {
-          mime_type: pdf.mimeType,
-          data: pdf.base64,
-        },
-      });
-    }
-  }
-  parts.push({ text: userPrompt });
-
-  let response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: schema,
-          maxOutputTokens: options.maxOutputTokens || 8192,
-          temperature: options.temperature ?? 0.7,
-        },
-        contents: [
-          {
-            role: "user",
-            parts,
-          },
-        ],
-      }),
-    });
-  } catch {
-    const err = new Error(
-      "APIに接続できませんでした。通信環境を確認するか、ブラウザで直接開いてお試しください。"
-    );
-    err.retryable = true; // 一時的な通信失敗としてリトライ対象にする
-    throw err;
-  }
-
-  if (!response.ok) {
-    const err = new Error(friendlyApiError(response.status, await response.text()));
-    err.status = response.status;
-    // 429（上限）・500系（混雑・一時障害）は待てば直ることが多い
-    err.retryable = response.status === 429 || response.status >= 500;
-    throw err;
-  }
-
-  const data = await response.json();
-  const candidate = data?.candidates?.[0];
-  const text = (candidate?.content?.parts || [])
-    .map((part) => part?.text || "")
-    .join("")
-    .trim();
-  if (!text) {
-    throw new Error("モデルからの応答が空でした。");
-  }
-  if (candidate?.finishReason === "MAX_TOKENS") {
-    throw new Error("応答が途中で切れてしまいました。");
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error("応答を読み取れませんでした。");
-  }
-}
-
-function sleepMs(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function notifyApiStatus(options, message) {
-  if (options && typeof options.onStatus === "function") {
-    try {
-      options.onStatus(message);
-    } catch {
-      // 表示の失敗で処理を止めない
-    }
-  }
-}
-
-// 503・429・500系は数秒待って最大3回まで自動リトライし、
-// それでもだめならフォールバックモデルで1回だけ試す。
-async function callGeminiJsonWithRetry(systemInstruction, userPrompt, schema, options) {
-  let lastError = null;
-  for (let retry = 0; retry <= API_RETRY_DELAYS_MS.length; retry++) {
-    try {
-      return await callGeminiJsonOnce(systemInstruction, userPrompt, schema, options);
-    } catch (err) {
-      lastError = err;
-      if (!err.retryable) throw err;
-      if (retry < API_RETRY_DELAYS_MS.length) {
-        const waitSec = Math.round(API_RETRY_DELAYS_MS[retry] / 1000);
-        notifyApiStatus(
-          options,
-          `モデルが混雑しています。${waitSec}秒待って再試行中...（${retry + 1}/${API_RETRY_DELAYS_MS.length}回目）`
-        );
-        await sleepMs(API_RETRY_DELAYS_MS[retry]);
-      }
-    }
-  }
-  // 通常モデルが混雑し続けている場合は、別モデルで1回だけ試す
-  notifyApiStatus(options, "混雑が続いているため、別のモデルで再試行中...");
-  try {
-    return await callGeminiJsonOnce(
-      systemInstruction,
-      userPrompt,
-      schema,
-      options,
-      FALLBACK_MODEL_NAME
-    );
-  } catch (err) {
-    throw err.retryable && lastError ? lastError : err;
-  }
-}
-
-// validate(parsed) が真値を返したらそれを採用。形式が崩れていたら1回だけ作り直す。
-async function callGeminiJson(systemInstruction, userPrompt, schema, options, validate) {
-  let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const parsed = await callGeminiJsonWithRetry(
-        systemInstruction,
-        userPrompt,
-        schema,
-        options
-      );
-      const validated = validate ? validate(parsed) : parsed;
-      if (validated) return validated;
-      lastError = new Error("応答の形式が想定と違いました。");
-      if (attempt === 0) {
-        notifyApiStatus(options, "問題の形式が崩れていたため、作り直しています...");
-      }
-    } catch (err) {
-      lastError = err;
-      // リトライ済みのHTTPエラー・APIキー不正は作り直しても直らないので即終了
-      if (err.retryable || err.status || /^APIキーが/.test(err.message)) {
-        throw err;
-      }
-    }
-  }
-  throw new Error(
-    `${lastError ? lastError.message : "応答を読み取れませんでした。"}もう一度お試しください。`
-  );
-}
-
-function getBaseSystemInstruction() {
-  return `
-あなたは大学の単位認定試験対策に特化した優秀な講師です。
-提供された講義資料や過去問情報をもとに、小テストの問題作成・採点を行ってください。
-
-基本ルール：
-- 出力は指定されたJSON形式のみ。前置きや説明文は書かないこと。
-- 数式や四則演算・対数・積分・総和は「$」や「\\times」「\\div」「\\int」「\\sum」「\\log」などのLaTeX記法を使わず、「×」「÷」「−」「∫」「∑」「log」「ln」「²」「³」などの通常表記で書くこと。
-- 定積分の区間は「∫(0→2) (3x² − 4x + 1) dx」のように下端→上端の形で書き、原始関数の角括弧の区間も「[...](0→4)」のように下端→上端の形で書くこと。
-- シグマの範囲は「∑(k=1→n) k(k+1)」のように下側→上側の形で書くこと。
-- 対数は「log_2(8)」や「ln(x)」のように分かりやすく表すこと。
-- 解説は簡潔に。結論と理由を2〜4文（150字程度）で書き、計算問題では途中式と単位を短く示すこと。ひっかけ注意は1文だけにすること。
-- 4択問題の誤答候補は甘くしないこと。明らかに違う選択肢や、資料と無関係な用語・数値は並べない。誤答は資料内に出てくる近い用語・数値・単位や、よくある勘違い・計算ミスから作り、正解と単位・形式・桁数・長さをそろえること。覚えていないと消去法だけでは解けない問題にし、正解は必ず1つだけにすること。正解の位置は問題ごとにばらつかせること。
-- 資料外の知識を補足する場合は解説の中で「※資料外補足」と明示すること。
-`.trim();
-}
-
-// 問題文の中に「1. ...」「2. ...」のような選択肢が埋め込まれていたら取り除く。
-// 取り除けない形（1行に選択肢が並んでいる等）なら null を返して再生成対象にする。
-const EMBEDDED_CHOICE_LINE =
-  /^\s*(?:[1-4]\s*[.)．:：]|[①②③④]|[A-Da-d]\s*[.)．:：]|[ア-エ]\s*[.)．:：])\s*\S/;
-
-function stripEmbeddedChoices(questionText) {
-  const lines = String(questionText).split(/\r?\n/);
-  const choiceLineCount = lines.filter((line) => EMBEDDED_CHOICE_LINE.test(line)).length;
-  let cleaned = questionText;
-  if (choiceLineCount >= 2) {
-    cleaned = lines
-      .filter((line) => !EMBEDDED_CHOICE_LINE.test(line))
-      .join("\n")
-      .trim();
-  }
-  // 1行の中に「1. 〜 2. 〜」と並んでいる形は安全に切り分けられないので再生成
-  if (/(?:^|\s)1\s*[.)．:：][\s\S]*\s2\s*[.)．:：]/.test(cleaned)) return null;
-  if (cleaned.trim().length < 10) return null;
-  return cleaned.trim();
-}
-
-function stripChoiceNumbering(choiceText) {
-  return String(choiceText)
-    .trim()
-    .replace(/^(?:[1-4]\s*[.)．:：]|[①②③④]\s*|[A-Da-d]\s*[.)．:：]|[ア-エ]\s*[.)．:：])\s*/, "")
-    .trim();
-}
-
-// 生成された問題配列を検証・正規化する。形式に合わない問題は捨てる（再生成対象）。
-function normalizeQuestions(parsed, format) {
-  const list = Array.isArray(parsed?.questions) ? parsed.questions : [];
-  const normalized = [];
-  for (const item of list) {
-    if (!item || typeof item.question !== "string") continue;
-
-    // 形式は強制する。4択設定で記述式が混ざっていたら、その問題は使わない。
-    const type = item.type;
-    if (format.startsWith("4択問題") && type !== "choice") continue;
-    if (format.startsWith("記述式") && type !== "text") continue;
-    if (type !== "choice" && type !== "text") continue;
-
-    const question = stripEmbeddedChoices(formatMathText(item.question.trim()));
-    if (!question) continue;
-
-    const explanation = formatMathText(String(item.explanation || "").trim());
-    if (!explanation) continue;
-
-    let choices = [];
-    let correctIndex = -1;
-    let answer = formatMathText(String(item.answer || "").trim());
-
-    if (type === "choice") {
-      if (!Array.isArray(item.choices)) continue;
-      choices = item.choices
-        .map((c) => stripChoiceNumbering(formatMathText(String(c).trim())))
-        .filter(Boolean);
-      correctIndex = Number(item.correctIndex);
-      if (choices.length !== 4) continue;
-      if (new Set(choices).size !== 4) continue; // 重複した選択肢は使わない
-      if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) {
-        continue;
-      }
-      answer = choices[correctIndex];
-    } else {
-      if (!answer) continue; // 記述式は模範解答がなければ採点できない
-    }
-
-    normalized.push({
-      unit: formatMathText(String(item.unit || "総合").trim()) || "総合",
-      type,
-      question,
-      choices,
-      correctIndex,
-      answer,
-      explanation,
-      trap: formatMathText(String(item.trap || "").trim()),
-    });
-  }
-  return normalized;
-}
-
-// 問題セット全体が設定形式に合っているか（ミックスは両形式が混ざっていること）
-function questionSetMatchesFormat(questions, format, totalQuestions) {
-  if (!questions.length) return false;
-  if (format.startsWith("4択問題")) {
-    return questions.every((q) => q.type === "choice" && q.choices.length === 4);
-  }
-  if (format.startsWith("記述式")) {
-    return questions.every((q) => q.type === "text");
-  }
-  // ミックス：2問以上なら選択式と記述式の両方が入っていること
-  if (totalQuestions < 2) return true;
-  return (
-    questions.some((q) => q.type === "choice") &&
-    questions.some((q) => q.type === "text")
-  );
-}
-
-function formatInstruction(format, count) {
-  if (format.startsWith("4択問題")) {
-    return '全問 type は "choice" にし、choices に4つの選択肢、correctIndex に正解の番号（0〜3）、answer に正解の選択肢の文を入れること。question の中には選択肢を書かないこと（「1. 〜」「2. 〜」のような並べ方も禁止）。選択肢は choices 配列だけに入れること。';
-  }
-  if (format.startsWith("記述式")) {
-    return '全問 type は "text" にし、choices は空配列、correctIndex は -1、answer に模範解答（簡潔に）を入れること。question の中に選択肢を並べないこと。';
-  }
-  if (count < 2) {
-    return 'type は "choice" か "text" のどちらか1つにすること。choice は choices に4つの選択肢と correctIndex（0〜3）、text は choices 空配列・correctIndex -1 とし、answer には正解または模範解答を入れること。question の中には選択肢を書かないこと（「1. 〜」「2. 〜」のような並べ方も禁止）。';
-  }
-  return 'type は "choice" と "text" を半分程度ずつ混ぜ、必ず両方を含めること。choice は choices に4つの選択肢と correctIndex（0〜3）、text は choices 空配列・correctIndex -1 とし、answer には正解または模範解答を入れること。question の中には選択肢を書かないこと（「1. 〜」「2. 〜」のような並べ方も禁止）。';
-}
-
-// 指定した問数だけ生成する。existingQuestions がある場合は、
-// そのテーマ・問題文と重複・類似しないよう指示に入れる（残りの裏生成用）。
-async function generateQuestionsBatch(count, existingQuestions, onStatus, timingKind = "first") {
-  const generationStartedAt = Date.now();
-  const ctx = state.generationContext || {};
-  const format = ctx.format || state.format;
-  const difficulty = ctx.difficulty || state.difficulty;
-  const includePdf = ctx.includePdf !== false;
-  const materialsText =
-    typeof ctx.materials === "string" ? ctx.materials : state.materials;
-  const existing = Array.isArray(existingQuestions) ? existingQuestions : [];
-  const existingBlock = existing.length
-    ? `
-【すでに作成済みの問題（重複・類似を避けること）】
-以下と同じテーマ・同じ切り口・似た問題文の問題は作らないこと。別の単元や別の切り口から出題すること。
-${existing.map((q, idx) => `${idx + 1}. 単元「${q.unit}」: ${q.question}`).join("\n")}
-`
-    : "";
-  const sourceLabel = includePdf
-    ? `添付されたPDF資料（${state.pdfFiles.length}件）および以下のテキスト情報`
-    : "以下のテキスト情報";
-  const prompt = `
-${sourceLabel}をもとに、小テストを${count}問作成してください。出題傾向の分析は不要です。
-
-【条件】
-- 出題形式：${format}。${formatInstruction(format, count)}
-- 難易度：${difficulty}
-- ${count}問を questions 配列にちょうど${count}件入れること。単元や切り口が被りすぎないようにすること。
-- 各問題に unit（対象単元）、question（問題文。選択肢は含めない）、explanation（簡潔な解説）、trap（ひっかけ注意を1文。なければ空文字）を入れること。
-${existingBlock}
-【補足テキスト資料】
-${materialsText || getPdfSummaryLabel()}
-`.trim();
-
-  let partial = [];
-  const questions = await callGeminiJson(
-    getBaseSystemInstruction(),
-    prompt,
-    buildQuestionSetSchema(format, count),
-    {
-      includePdf,
-      maxOutputTokens: 8192,
-      temperature: 0.7,
-      onStatus,
-    },
-    (parsed) => {
-      const normalized = normalizeQuestions(parsed, format);
-      if (
-        normalized.length > partial.length &&
-        questionSetMatchesFormat(normalized, format, count)
-      ) {
-        partial = normalized;
-      }
-      if (normalized.length < count) return null;
-      const sliced = normalized.slice(0, count);
-      return questionSetMatchesFormat(sliced, format, count) ? sliced : null;
-    }
-  ).catch((err) => {
-    // 作り直しても問題数が足りない場合は、形式に合う使える分を返す。
-    // 不足分は呼び出し側（裏生成）で追加生成して補う。
-    if (
-      partial.length >= 1 &&
-      !err.retryable &&
-      !err.status &&
-      questionSetMatchesFormat(partial, format, count)
-    ) {
-      return partial;
-    }
-    throw err;
+function renderQuestion() {
+  const q = session.questions[session.index];
+  $("q-progress").textContent = (session.index + 1) + " / " + session.questions.length;
+  $("q-score").textContent = String(session.score);
+  $("q-combo").textContent = session.combo > 1 ? session.combo + "コンボ" : "";
+  $("q-word").textContent = q.word.word;
+  $("q-pos").textContent = (POS_LABEL[q.word.pos] || q.word.pos) + " ・ " + q.word.level + "点レベル";
+  $("timer-note").textContent = "";
+  $("feedback").classList.add("hidden");
+  const box = $("choices");
+  box.innerHTML = "";
+  q.choices.forEach(choice => {
+    const btn = document.createElement("button");
+    btn.className = "choice";
+    btn.textContent = choice.meaning;
+    btn.addEventListener("click", () => answer(choice, btn));
+    box.appendChild(btn);
   });
-  recordGenerationTiming(
-    count,
-    (Date.now() - generationStartedAt) / 1000,
-    timingKind
-  );
-  return questions.slice(0, count);
-}
-
-function currentQuestionObj() {
-  return state.questions[state.currentIndex] || null;
-}
-
-function questionDisplayText(q) {
-  return `【対象単元】${q.unit}\n${q.question}`;
-}
-
-function renderAnswerUI(q) {
-  els.mcqChoices.innerHTML = "";
-  if (q.type === "choice") {
-    q.choices.forEach((choice, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "choice-btn";
-      btn.innerHTML = `${idx + 1}. ${renderMathHtml(choice)}`;
-      btn.addEventListener("click", () => {
-        submitChoiceAnswer(idx);
-      });
-      els.mcqChoices.appendChild(btn);
-    });
-    els.mcqChoices.classList.remove("hidden");
-    els.textAnswerField.classList.add("hidden");
-    els.submitAnswerBtn.classList.add("hidden");
-  } else {
-    els.mcqChoices.classList.add("hidden");
-    els.textAnswerField.classList.remove("hidden");
-    els.submitAnswerBtn.classList.remove("hidden");
-  }
-}
-
-function setAnswerButtonsDisabled(disabled) {
-  els.submitAnswerBtn.disabled = disabled;
-  els.passBtn.disabled = disabled;
-  const choiceButtons = els.mcqChoices.querySelectorAll("button");
-  choiceButtons.forEach((btn) => {
-    btn.disabled = disabled;
-  });
-}
-
-function showQuestionPhase() {
-  const q = currentQuestionObj();
-  if (!q) return;
-  state.answered = false;
-  state.currentQuestion = state.currentIndex + 1;
-  state.currentQuestionText = questionDisplayText(q);
-  els.progressLabel.textContent = `第${state.currentQuestion}問 / 全${state.totalQuestions}問`;
-  setMathContent(els.questionContent, state.currentQuestionText);
-  els.answerInput.value = "";
-  els.quizStatus.textContent = "";
-  if (els.questionReviewBox) {
-    els.questionReviewBox.open = false;
-  }
-  setAnswerButtonsDisabled(false);
-  renderAnswerUI(q);
-  els.feedbackPhase.classList.add("hidden");
-  waitingLoading.stop();
-  els.questionPhase.classList.remove("hidden");
-  updateScoreboard();
   startTimer();
 }
-
-function setSummaryButtonsDisabled(disabled) {
-  els.weaknessReviewBtn.disabled = disabled;
-  els.restartSameBtn.disabled = disabled;
-  els.backToSetupBtn.disabled = disabled;
-  if (els.retryWrongBtn) els.retryWrongBtn.disabled = disabled;
+function answer(choice, btn) {
+  if (!session || session.answeredCurrent) return;
+  session.answeredCurrent = true;
+  stopTimer();
+  const q = session.questions[session.index];
+  const isCorrect = !!choice.isCorrect;
+  const buttons = $("choices").children;
+  for (let i = 0; i < buttons.length; i++) {
+    buttons[i].disabled = true;
+    if (q.choices[i].isCorrect) buttons[i].classList.add("correct");
+  }
+  if (!isCorrect) btn.classList.add("wrong");
+  if (isCorrect) {
+    session.combo += 1;
+    session.maxCombo = Math.max(session.maxCombo, session.combo);
+    const bonus = Math.round(50 * Math.max(0, timeLeftMs) / TIME_LIMIT_MS);
+    session.score += 100 + bonus + (session.combo - 1) * 10;
+    session.correctCount += 1;
+  } else {
+    session.combo = 0;
+    session.wrongWords.push(q.word);
+  }
+  recordAnswer(q.word, isCorrect);
+  $("q-score").textContent = String(session.score);
+  $("q-combo").textContent = session.combo > 1 ? session.combo + "コンボ" : "";
+  const fb = $("feedback");
+  fb.className = "feedback " + (isCorrect ? "ok" : "ng");
+  $("feedback-verdict").textContent = isCorrect ? "⭕ 正解！" : "❌ 不正解";
+  $("feedback-meaning").textContent = q.word.word + " = " + q.word.meaning;
+  $("feedback-example").textContent = q.word.example || "";
+  $("feedback-example-ja").textContent = q.word.exampleJa || "";
+  $("next-btn").textContent = isCorrect ? "次の問題へ" : "確認した（次の問題へ）";
+  fb.classList.remove("hidden");
 }
-
-function getPdfSummaryLabel() {
-  if (!state.pdfFiles.length) return "（添付PDF資料を参照）";
-  const names = state.pdfFiles.map((f) => f.name).join("、");
-  return `（添付PDF資料: ${names}）`;
+function nextQuestion() {
+  if (!session) return;
+  session.answeredCurrent = false;
+  session.index += 1;
+  if (session.index >= session.questions.length) {
+    renderResult();
+  } else {
+    renderQuestion();
+  }
 }
-
-async function startSession() {
-  if (els.setupStatus) els.setupStatus.textContent = "開始しています...";
-  if (!els.materialsText || !els.formatSelect || !els.questionCount || !els.difficultySelect) {
-    if (els.setupStatus) {
-      els.setupStatus.textContent =
-        "画面の要素が読み込めていません。index.html・app.js・style.css が同じフォルダにあるか確認してください。";
-    }
-    return;
+function renderResult() {
+  stopTimer();
+  const total = session.questions.length;
+  const acc = total ? session.correctCount / total : 0;
+  const rank = acc >= 0.9 ? "S" : acc >= 0.75 ? "A" : acc >= 0.6 ? "B" : "C";
+  $("result-rank").textContent = rank;
+  $("result-accuracy").textContent = "正答率 " + Math.round(acc * 100) + "%（" + session.correctCount + "/" + total + "問）";
+  $("result-score").textContent = "スコア " + session.score + " ・ 最大" + session.maxCombo + "コンボ";
+  if (!session.recordSaved) {
+    session.recordSaved = true;
+    const saved = saveSessionRecord(rank);
+    let msg;
+    if (saved.isFirst) msg = "🏆 初記録！ TOP3入り " + saved.position + "位";
+    else if (saved.prevBest !== null && session.score > saved.prevBest) msg = "🏆 自己ベスト更新！ TOP3入り " + saved.position + "位";
+    else if (saved.position <= 3) msg = "🎉 TOP3入り " + saved.position + "位";
+    else msg = "自己ベストまであと" + (saved.prevBest - session.score) + "点";
+    $("result-record").textContent = msg + "（" + session.modeLabel + "・" + total + "問）";
   }
-  const inputKey = els.apiKey ? els.apiKey.value.trim() : "";
-  const apiKey = inputKey || loadSavedApiKey();
-  const materials = els.materialsText.value.trim();
-
-  if (!apiKey) {
-    els.setupStatus.textContent = "APIキーが未設定です。「APIキーを設定」から入力してください。";
-    return;
-  }
-  if (!materials && state.pdfFiles.length === 0) {
-    els.setupStatus.textContent = "PDFファイルを選ぶか、講義スライド・過去問のテキストを入力してください。";
-    return;
-  }
-
-  saveApiKey(apiKey);
-  state.apiKey = apiKey;
-  if (els.apiKey && els.apiKey.value !== apiKey) {
-    els.apiKey.value = apiKey;
-  }
-  state.materials = materials;
-  state.mode = els.modeSelect ? els.modeSelect.value : "normal";
-  state.timeLimitSec = els.timeLimitSelect ? Number(els.timeLimitSelect.value) : 0;
-  state.format = els.formatSelect.value;
-  state.totalQuestions = Number(els.questionCount.value);
-  state.difficulty = els.difficultySelect.value;
-  state.generationContext = null; // 通常生成（講義資料から）
-  state.sessionKind = "generated";
-
-  els.startBtn.disabled = true;
-  const sessionId = ++state.sessionId;
-  const targetTotal = state.totalQuestions;
-  const firstCount = Math.min(2, targetTotal);
-  els.setupStatus.textContent =
-    targetTotal > firstCount
-      ? `まず最初の${firstCount}問を作成中...（残りは解いている間に作ります）`
-      : `全${targetTotal}問を作成中...`;
-  setupLoading.start({ estimateSec: estimateGenerationSec(firstCount, "first") });
-
-  try {
-    const questions = await generateQuestionsBatch(firstCount, [], (message) => {
-      if (els.setupStatus) els.setupStatus.textContent = message;
-      setupLoading.noteRetry(message);
+  $("retry-wrong-btn").disabled = session.wrongWords.length === 0;
+  $("retry-wrong-btn").textContent = session.wrongWords.length
+    ? "間違えた" + session.wrongWords.length + "語だけ再挑戦"
+    : "間違えた単語はありません";
+  showScreen("result");
+}
+function retryWrong() {
+  if (!session || !session.wrongWords.length) return;
+  startSession(shuffle(session.wrongWords), "間違えた単語の再挑戦", "retry");
+}
+function deleteWeak() {
+  if (!confirm("苦手単語の記録をすべて削除しますか？")) return;
+  saveWeak({});
+  refreshHome();
+}
+function bindChips(containerId, attr, onPick) {
+  const box = $(containerId);
+  for (let i = 0; i < box.children.length; i++) {
+    const btn = box.children[i];
+    btn.addEventListener("click", () => {
+      for (let j = 0; j < box.children.length; j++) box.children[j].classList.remove("selected");
+      btn.classList.add("selected");
+      onPick(btn.dataset[attr]);
     });
-    if (sessionId !== state.sessionId) return; // 途中で戻された場合は捨てる
-    beginQuiz(questions, targetTotal, sessionId);
-    els.setupStatus.textContent = "";
-    if (state.questions.length < state.totalQuestions) {
-      startBackgroundGeneration(sessionId);
-    }
-  } catch (err) {
-    if (sessionId === state.sessionId && els.setupStatus) {
-      els.setupStatus.textContent = err.message;
-    }
-  } finally {
-    setupLoading.stop();
-    els.startBtn.disabled = false;
   }
 }
-
-// 生成済み（または再利用する）問題でクイズを開始する。
-// targetTotal が questions.length より多い場合は、残りを裏で生成する前提。
-function beginQuiz(questions, targetTotal, sessionId) {
-  state.sessionId = sessionId ?? ++state.sessionId;
-  state.questions = questions;
-  state.totalQuestions = targetTotal ?? questions.length;
-  state.currentIndex = 0;
-  state.history = [];
-  state.backgroundStatus = "idle";
-  state.backgroundError = null;
-  state.backgroundPromise = null;
-  state.waitingForRest = false;
-  waitingLoading.stop();
-  if (els.retryRestBtn) els.retryRestBtn.classList.add("hidden");
-  resetChampionshipState();
-  els.setupSection.classList.add("hidden");
-  els.summarySection.classList.add("hidden");
-  els.quizSection.classList.remove("hidden");
-  showQuestionPhase();
+function init() {
+  bindChips("level-chips", "level", v => { selectedLevel = v; renderHomeRecords(); });
+  bindChips("count-chips", "count", v => { selectedCount = parseInt(v, 10); renderHomeRecords(); });
+  $("start-btn").addEventListener("click", startNormal);
+  $("weak-start-btn").addEventListener("click", startWeak);
+  $("weak-delete-btn").addEventListener("click", deleteWeak);
+  $("home-btn").addEventListener("click", goHome);
+  $("next-btn").addEventListener("click", nextQuestion);
+  $("retry-wrong-btn").addEventListener("click", retryWrong);
+  $("result-home-btn").addEventListener("click", goHome);
+  $("records-btn").addEventListener("click", openRecords);
+  $("records-home-btn").addEventListener("click", goHome);
+  refreshHome();
+  showScreen("home");
 }
-
-// 残りの問題を裏で生成する。既に作った問題を渡して重複・類似を避ける。
-// セッションが変わっていたら（設定に戻る・再開始など）結果は捨てる。
-function startBackgroundGeneration(sessionId) {
-  state.backgroundStatus = "pending";
-  state.backgroundError = null;
-  state.backgroundStartedAt = Date.now();
-  state.backgroundEstimateSec = estimateGenerationSec(
-    Math.max(1, state.totalQuestions - state.questions.length),
-    "background"
-  );
-  const promise = (async () => {
-    try {
-      let guard = 0;
-      while (state.questions.length < state.totalQuestions) {
-        if (sessionId !== state.sessionId) return;
-        if (++guard > 5) {
-          throw new Error("残りの問題を十分に作れませんでした。");
-        }
-        const remaining = state.totalQuestions - state.questions.length;
-        if (guard > 1) {
-          // 不足分の追加生成に入ったら目安を延長する
-          const extraSec = estimateGenerationSec(remaining, "background");
-          state.backgroundEstimateSec += extraSec;
-          if (state.waitingForRest) waitingLoading.extendEstimate(extraSec);
-        }
-        const batch = await generateQuestionsBatch(
-          remaining,
-          [...state.questions],
-          (message) => {
-            if (sessionId === state.sessionId) {
-              // 待機表示前でも目安がずれないよう、裏生成側の目安にも反映する
-              state.backgroundEstimateSec += waitingLoading.noteRetry(message);
-              if (state.waitingForRest) {
-                waitingLoading.setStage(message);
-              }
-            }
-          },
-          "background"
-        );
-        if (sessionId !== state.sessionId) return;
-        if (!batch.length) {
-          throw new Error("残りの問題を作れませんでした。");
-        }
-        state.questions.push(...batch.slice(0, remaining));
-      }
-      if (sessionId !== state.sessionId) return;
-      state.backgroundStatus = "done";
-      if (state.waitingForRest) {
-        advanceAfterWaiting();
-      }
-    } catch (err) {
-      if (sessionId !== state.sessionId) return;
-      state.backgroundStatus = "error";
-      state.backgroundError = err;
-      if (state.waitingForRest) {
-        showWaitingError(err);
-      }
-    }
-  })();
-  state.backgroundPromise = promise;
-  return promise;
+if (typeof document !== "undefined" && document.getElementById) {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 }
-
-// 残りがまだできていない状態で次の問題へ進もうとしたときの待機表示
-function showWaitingPhase() {
-  state.waitingForRest = true;
-  stopTimer();
-  els.questionPhase.classList.add("hidden");
-  els.feedbackPhase.classList.add("hidden");
-  els.progressLabel.textContent = `第${state.currentIndex + 2}問 / 全${state.totalQuestions}問`;
-  els.quizStatus.textContent = "";
-  if (els.retryRestBtn) els.retryRestBtn.classList.add("hidden");
-  if (els.waitingNote) {
-    els.waitingNote.textContent =
-      "でき次第、自動で次の問題へ進みます。ここまでの結果はそのまま残ります。";
-  }
-  if (state.backgroundStatus === "idle") {
-    startBackgroundGeneration(state.sessionId);
-  }
-  // 裏生成の開始時刻から数え、目安の残り時間を表示する
-  waitingLoading.start({
-    startedAt: state.backgroundStartedAt || Date.now(),
-    estimateSec:
-      state.backgroundEstimateSec > 0
-        ? state.backgroundEstimateSec
-        : estimateGenerationSec(
-            Math.max(1, state.totalQuestions - state.questions.length),
-            "background"
-          ),
-  });
-
-  if (state.backgroundStatus === "error" && state.backgroundError) {
-    showWaitingError(state.backgroundError);
-  }
-}
-
-function showWaitingError(err) {
-  waitingLoading.pauseForError();
-  waitingLoading.setStage("残りの問題を作れませんでした。");
-  if (els.waitingNote) {
-    els.waitingNote.textContent = `${err.message} ここまでの結果はそのまま残ります。もう一度試してください。`;
-  }
-  if (els.retryRestBtn) els.retryRestBtn.classList.remove("hidden");
-}
-
-function advanceAfterWaiting() {
-  if (!state.waitingForRest) return;
-  if (state.currentIndex + 1 >= state.questions.length) return;
-  state.waitingForRest = false;
-  waitingLoading.stop();
-  state.currentIndex += 1;
-  showQuestionPhase();
-}
-
-function retryRestGeneration() {
-  if (state.backgroundStatus === "pending") return;
-  if (els.retryRestBtn) els.retryRestBtn.classList.add("hidden");
-  if (els.waitingNote) {
-    els.waitingNote.textContent =
-      "でき次第、自動で次の問題へ進みます。ここまでの結果はそのまま残ります。";
-  }
-  startBackgroundGeneration(state.sessionId);
-  waitingLoading.start({
-    startedAt: state.backgroundStartedAt || Date.now(),
-    estimateSec: state.backgroundEstimateSec,
-  });
-}
-
-function freezeTimer() {
-  stopTimer();
-  if (isChampionship() && state.timeLimitSec > 0 && !state.timedOut) {
-    const elapsed = (Date.now() - state.questionStartedAt) / 1000;
-    state.remainingSec = Math.max(0, state.timeLimitSec - elapsed);
-    if (state.remainingSec <= 0) state.timedOut = true;
-  }
-}
-
-const VERDICT_LABELS = {
-  correct: "正解",
-  partial: "惜しい（部分点）",
-  incorrect: "不正解",
-  pass: "パス",
-};
-
-// 採点結果を確定して解説画面へ。選択式・パスはここまでAPI待ちなし。
-function finalizeAnswer(verdict, feedbackText, userAnswer) {
-  const q = currentQuestionObj();
-  recordWeaknessResult(q, verdict);
-  const scoreMessage = applyScore(verdict);
-  if (!isChampionship() && verdict === "correct") {
-    state.correctCount += 1;
-  }
-  state.history.push({
-    question: state.currentQuestionText,
-    questionObj: q,
-    answer: userAnswer,
-    feedback: feedbackText,
-    verdict,
-  });
-  if (els.scoreFeedback) {
-    els.scoreFeedback.textContent = scoreMessage;
-    els.scoreFeedback.classList.toggle("hidden", !scoreMessage);
-  }
-  setMathContent(els.feedbackContent, feedbackText);
-  els.nextQuestionBtn.textContent =
-    state.currentIndex >= state.totalQuestions - 1
-      ? "総括を見る"
-      : "次の問題へ進む";
-  if (els.reviewUserAnswer) {
-    setMathContent(els.reviewUserAnswer, userAnswer);
-  }
-  if (els.reviewQuestionContent) {
-    setMathContent(els.reviewQuestionContent, state.currentQuestionText);
-  }
-  if (els.questionReviewBox) {
-    els.questionReviewBox.open = false;
-  }
-  els.quizStatus.textContent = "";
-  els.questionPhase.classList.add("hidden");
-  els.feedbackPhase.classList.remove("hidden");
-  updateScoreboard();
-}
-
-function explanationBlock(q) {
-  const lines = [];
-  if (q.type === "choice") {
-    lines.push(`正解：${q.correctIndex + 1}. ${q.choices[q.correctIndex]}`);
-  } else if (q.answer) {
-    lines.push(`模範解答：${q.answer}`);
-  }
-  if (q.explanation) lines.push(`解説：${q.explanation}`);
-  if (q.trap) lines.push(`ひっかけ注意：${q.trap}`);
-  return lines.join("\n");
-}
-
-// 選択式はローカルで即採点（API待ちなし）
-function submitChoiceAnswer(choiceIndex) {
-  if (state.answered) return;
-  const q = currentQuestionObj();
-  if (!q || q.type !== "choice") return;
-  state.answered = true;
-  freezeTimer();
-  setAnswerButtonsDisabled(true);
-  const verdict = choiceIndex === q.correctIndex ? "correct" : "incorrect";
-  const userAnswer = `${choiceIndex + 1}. ${q.choices[choiceIndex]}`;
-  const feedback = `判定：${VERDICT_LABELS[verdict]}\n${explanationBlock(q)}`;
-  finalizeAnswer(verdict, feedback, userAnswer);
-}
-
-function submitPass() {
-  if (state.answered) return;
-  const q = currentQuestionObj();
-  if (!q) return;
-  state.answered = true;
-  freezeTimer();
-  setAnswerButtonsDisabled(true);
-  const feedback = `判定：パス\n${explanationBlock(q)}`;
-  finalizeAnswer("pass", feedback, "パス");
-}
-
-// 記述式だけ採点をAPIに投げる。資料は再送せず、出力は判定＋短い解説のみ。
-async function submitTextAnswer(userAnswer) {
-  if (state.answered) return;
-  const q = currentQuestionObj();
-  if (!q) return;
-  state.answered = true;
-  freezeTimer();
-  setAnswerButtonsDisabled(true);
-  els.quizStatus.textContent = "採点中...";
-
-  const prompt = `
-以下の記述式問題を採点してください。資料は送りません。模範解答と解説を基準に判定してください。
-
-【問題】（単元：${q.unit}）
-${q.question}
-
-【模範解答】
-${q.answer || "（なし）"}
-
-【解説】
-${q.explanation || "（なし）"}
-
-【ユーザーの回答】
-${userAnswer}
-
-verdict は correct（正解）/ partial（惜しい・部分点）/ incorrect（不正解）のいずれか。
-feedback は2〜3文で簡潔に。合っている点と不足している点を短く指摘すること。
-`.trim();
-
-  try {
-    const result = await callGeminiJson(
-      getBaseSystemInstruction(),
-      prompt,
-      GRADE_SCHEMA,
-      {
-        includePdf: false,
-        maxOutputTokens: 1024,
-        temperature: 0.2,
-        onStatus: (message) => {
-          els.quizStatus.textContent = message;
-        },
-      },
-      (parsed) =>
-        parsed &&
-        ["correct", "partial", "incorrect"].includes(parsed.verdict) &&
-        typeof parsed.feedback === "string" &&
-        parsed.feedback.trim()
-          ? { verdict: parsed.verdict, feedback: formatMathText(parsed.feedback.trim()) }
-          : null
-    );
-    const feedback =
-      `判定：${VERDICT_LABELS[result.verdict]}\n${result.feedback}\n${explanationBlock(q)}`;
-    finalizeAnswer(result.verdict, feedback, userAnswer);
-  } catch (err) {
-    state.answered = false;
-    els.quizStatus.textContent = err.message;
-    setAnswerButtonsDisabled(false);
-    if (isChampionship() && state.timeLimitSec > 0 && !state.timedOut) {
-      state.questionStartedAt =
-        Date.now() - (state.timeLimitSec - state.remainingSec) * 1000;
-      startTimerFromRemaining();
-    }
-  }
-}
-
-function startTimerFromRemaining() {
-  stopTimer();
-  updateTimerDisplay();
-  if (!isChampionship() || state.timeLimitSec <= 0) return;
-  state.timerId = setInterval(() => {
-    const elapsed = (Date.now() - state.questionStartedAt) / 1000;
-    state.remainingSec = state.timeLimitSec - elapsed;
-    if (state.remainingSec <= 0) {
-      state.remainingSec = 0;
-      state.timedOut = true;
-      stopTimer();
-      els.quizStatus.textContent =
-        "時間切れです（時間ボーナスはなくなります）。答えは表示されません。そのまま回答してください。";
-    }
-    updateTimerDisplay();
-  }, 250);
-}
-
-function handleAnswerSubmit() {
-  const userAnswer = els.answerInput.value.trim();
-  if (!userAnswer) {
-    els.quizStatus.textContent = "回答を入力するか、「パス」ボタンを押してください。";
-    return;
-  }
-  submitTextAnswer(userAnswer);
-}
-
-function handlePass() {
-  submitPass();
-}
-
-// 総括は履歴（単元と判定だけ）からJSONで作る。失敗したらローカル生成に切り替える。
-function localSummaryText() {
-  const total = state.history.length;
-  const wrongUnits = wrongHistoryItems().map((item) => item.questionObj?.unit || "総合");
-  const lines = [
-    `正答率 ${total ? Math.round((state.correctCount / total) * 100) : 0}%（${state.correctCount}/${total}問）`,
-  ];
-  if (wrongUnits.length) {
-    lines.push(`間違えた・パスした単元：${[...new Set(wrongUnits)].join("、")}`);
-    lines.push("優先して見直すべき復習ポイント：上記の単元の解説を読み直すこと。");
-  } else {
-    lines.push("全問正解です。この調子で次の範囲に進みましょう。");
-  }
-  return lines.join("\n");
-}
-
-async function showSummary() {
-  stopTimer();
-  els.nextQuestionBtn.disabled = true;
-  els.quizStatus.textContent = "総括を作成中...";
-  let summaryText = localSummaryText();
-  try {
-    const historyLines = state.history
-      .map(
-        (item, idx) =>
-          `第${idx + 1}問 単元「${item.questionObj?.unit || "総合"}」判定：${VERDICT_LABELS[item.verdict] || item.verdict}`
-      )
-      .join("\n");
-    const result = await callGeminiJson(
-      getBaseSystemInstruction(),
-      `小テストの結果から短い総括を作ってください。\n\n【結果】\n${historyLines}\n\nsummary は2〜3文で簡潔に。reviewPoints は優先して見直すべき復習ポイントを3点以内で短く。`,
-      SUMMARY_SCHEMA,
-      {
-        includePdf: false,
-        maxOutputTokens: 1024,
-        temperature: 0.4,
-        onStatus: (message) => {
-          els.quizStatus.textContent = message;
-        },
-      },
-      (parsed) =>
-        parsed && typeof parsed.summary === "string" && parsed.summary.trim()
-          ? {
-              summary: formatMathText(parsed.summary.trim()),
-              reviewPoints: Array.isArray(parsed.reviewPoints)
-                ? parsed.reviewPoints.map((p) => formatMathText(String(p).trim())).filter(Boolean)
-                : [],
-            }
-          : null
-    );
-    summaryText = result.summary;
-    if (result.reviewPoints.length) {
-      summaryText +=
-        "\n\n優先して見直すべき復習ポイント：\n" +
-        result.reviewPoints.map((p) => `・${p}`).join("\n");
-    }
-  } catch {
-    // 総括が作れなくても結果画面は出す（ローカル生成の総括を使う）
-  } finally {
-    els.nextQuestionBtn.disabled = false;
-    els.quizStatus.textContent = "";
-  }
-  setMathContent(els.summaryContent, summaryText);
-  renderResultStats();
-  els.summaryStatus.textContent = "";
-  setSummaryButtonsDisabled(false);
-  els.quizSection.classList.add("hidden");
-  els.summarySection.classList.remove("hidden");
-}
-
-function handleNextStep() {
-  if (state.currentIndex >= state.totalQuestions - 1) {
-    showSummary();
-    return;
-  }
-  if (state.currentIndex + 1 >= state.questions.length) {
-    // 次の問題がまだ裏生成中（または失敗）なので待機表示を出す
-    showWaitingPhase();
-    return;
-  }
-  state.currentIndex += 1;
-  showQuestionPhase();
-}
-
-// 再挑戦・復習は事前生成した問題を再利用する（API待ちなし）。
-// 選択肢の並びをシャッフルして、正解の位置だけ覚えるのを防ぐ。
-function cloneQuestionShuffled(q) {
-  const clone = { ...q, choices: [...q.choices] };
-  if (clone.type === "choice" && clone.choices.length === 4) {
-    const order = [0, 1, 2, 3];
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-    clone.choices = order.map((idx) => q.choices[idx]);
-    clone.correctIndex = order.indexOf(q.correctIndex);
-  }
-  return clone;
-}
-
-function startReuseSession(questionObjs) {
-  if (!questionObjs.length) return;
-  beginQuiz(questionObjs.map(cloneQuestionShuffled));
-}
-
-function startWeaknessReview() {
-  if (!state.history.length) {
-    resetToSetup();
-    return;
-  }
-  const wrong = wrongHistoryItems().map((item) => item.questionObj).filter(Boolean);
-  const targets = (wrong.length
-    ? wrong
-    : state.history.map((item) => item.questionObj).filter(Boolean)
-  ).slice(0, 3);
-  startReuseSession(targets);
-}
-
-function startRetryWrong() {
-  const wrong = wrongHistoryItems().map((item) => item.questionObj).filter(Boolean);
-  if (!wrong.length) {
-    els.summaryStatus.textContent = "間違えた問題はありません。全問正解です！";
-    return;
-  }
-  startReuseSession(wrong);
-}
-
-// ---- 苦手克服モードの開始 ----
-
-function shuffleArray(items) {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
-function applyModeFromSetup() {
-  state.mode = els.modeSelect ? els.modeSelect.value : "normal";
-  state.timeLimitSec = els.timeLimitSelect
-    ? Number(els.timeLimitSelect.value)
-    : 0;
-}
-
-// 保存済みの間違えた問題をシャッフルして再出題する（API不要で即開始）
-function startWeaknessMode() {
-  const active = activeWeaknessRecords();
-  if (!active.length) {
-    renderWeaknessBox();
-    if (els.setupStatus) {
-      els.setupStatus.textContent =
-        "まだ苦手データがありません。小テストで間違えた問題が貯まると使えます。";
-    }
-    return;
-  }
-  applyModeFromSetup();
-  state.generationContext = null;
-  state.sessionKind = "weakness";
-  const questionObjs = shuffleArray(active).map((r) => ({
-    unit: r.unit || "総合",
-    type: r.type === "text" ? "text" : "choice",
-    question: r.question,
-    choices: Array.isArray(r.choices) ? [...r.choices] : [],
-    correctIndex:
-      typeof r.correctIndex === "number" ? r.correctIndex : -1,
-    answer: r.answer || "",
-    explanation: r.explanation || "",
-    trap: r.trap || "",
-  }));
-  if (els.setupStatus) els.setupStatus.textContent = "";
-  startReuseSession(questionObjs);
-}
-
-// 苦手単元と間違えた問題の要約（似た問題生成の資料にする）
-function buildWeaknessMaterials(active) {
-  const tops = weaknessTopUnits(active, 10)
-    .map(([unit, count]) => `・${unit}（間違い${count}回）`)
-    .join("\n");
-  const sorted = [...active].sort(
-    (a, b) => (b.wrongCount || 0) - (a.wrongCount || 0)
-  );
-  const lines = sorted.slice(0, 20).map((r, idx) => {
-    const parts = [
-      `${idx + 1}. 単元「${r.unit || "総合"}」間違い${r.wrongCount || 0}回`,
-      `問題: ${r.question}`,
-    ];
-    if (r.answer) parts.push(`正解: ${r.answer}`);
-    if (r.explanation) parts.push(`解説: ${r.explanation}`);
-    if (r.trap) parts.push(`ひっかけ注意: ${r.trap}`);
-    return parts.join("\n");
-  });
-  return `
-以下は、学習者がこれまでに間違えた問題の記録です。同じ単元の理解を確認する新しい4択問題を作ってください。
-間違えた問題そのものや、問題文・選択肢がほぼ同じ問題は作らず、同じ単元・同じ考え方を別の切り口で問う問題にすること。
-
-【苦手単元（間違い回数順）】
-${tops}
-
-【間違えた問題の記録】
-${lines.join("\n\n")}
-`.trim().slice(0, 8000);
-}
-
-// 苦手単元の似た問題（新しい4択）をAPIで生成する。
-// 先に2問作って開始し、残りは裏で生成する既存の仕組みを再利用する。
-async function startWeaknessSimilar() {
-  const active = activeWeaknessRecords();
-  if (!active.length) {
-    renderWeaknessBox();
-    if (els.setupStatus) {
-      els.setupStatus.textContent =
-        "まだ苦手データがありません。小テストで間違えた問題が貯まると使えます。";
-    }
-    return;
-  }
-  const inputKey = els.apiKey ? els.apiKey.value.trim() : "";
-  const apiKey = inputKey || loadSavedApiKey();
-  if (!apiKey) {
-    if (els.setupStatus) {
-      els.setupStatus.textContent =
-        "似た問題を作るにはAPIキーが必要です。「APIキーを設定」から入力してください。保存した問題の解き直しはAPIキーなしでできます。";
-    }
-    return;
-  }
-  saveApiKey(apiKey);
-  state.apiKey = apiKey;
-  applyModeFromSetup();
-  state.format = "4択問題";
-  state.difficulty = els.difficultySelect
-    ? els.difficultySelect.value
-    : "標準（試験本番レベル）";
-  state.totalQuestions = els.questionCount
-    ? Number(els.questionCount.value)
-    : 5;
-  state.sessionKind = "generated";
-  state.generationContext = {
-    format: "4択問題",
-    difficulty: state.difficulty,
-    includePdf: false,
-    materials: buildWeaknessMaterials(active),
-  };
-
-  const targetTotal = state.totalQuestions;
-  const firstCount = Math.min(2, targetTotal);
-  const sessionId = ++state.sessionId;
-  if (els.weaknessSimilarBtn) els.weaknessSimilarBtn.disabled = true;
-  if (els.weaknessStartBtn) els.weaknessStartBtn.disabled = true;
-  if (els.setupStatus) {
-    els.setupStatus.textContent =
-      targetTotal > firstCount
-        ? `苦手単元の似た問題をまず${firstCount}問作成中...（残りは解いている間に作ります）`
-        : `苦手単元の似た問題を${targetTotal}問作成中...`;
-  }
-  setupLoading.start({
-    estimateSec: estimateGenerationSec(firstCount, "similar"),
-  });
-  try {
-    const questions = await generateQuestionsBatch(
-      firstCount,
-      [],
-      (message) => {
-        if (els.setupStatus) els.setupStatus.textContent = message;
-        setupLoading.noteRetry(message);
-      },
-      "similar"
-    );
-    if (sessionId !== state.sessionId) return;
-    beginQuiz(questions, targetTotal, sessionId);
-    if (els.setupStatus) els.setupStatus.textContent = "";
-    if (state.questions.length < state.totalQuestions) {
-      startBackgroundGeneration(sessionId);
-    }
-  } catch (err) {
-    if (sessionId === state.sessionId && els.setupStatus) {
-      els.setupStatus.textContent = err.message;
-    }
-  } finally {
-    setupLoading.stop();
-    renderWeaknessBox();
-  }
-}
-
-function clearWeaknessData() {
-  const active = activeWeaknessRecords();
-  if (!active.length && !loadWeaknessRecords().length) {
-    renderWeaknessBox();
-    return;
-  }
-  let confirmed = false;
-  try {
-    confirmed = confirm(
-      "苦手データをすべて削除しますか？この操作は取り消せません。"
-    );
-  } catch {
-    confirmed = false;
-  }
-  if (!confirmed) return;
-  try {
-    localStorage.removeItem(STORAGE_WEAKNESS);
-  } catch {
-    // ストレージ制限時は無視
-  }
-  renderWeaknessBox();
-  if (els.setupStatus) {
-    els.setupStatus.textContent = "苦手データを削除しました。";
-  }
-}
-
-function clearSelectedFile() {
-  if (els.fileInput) {
-    els.fileInput.value = "";
-  }
-  state.pdfFiles = [];
-  els.fileStatus.textContent = "選択したファイルをすべて解除しました。";
-}
-
-function resetToSetup() {
-  stopTimer();
-  // 裏生成が残っていても、古いセッションの結果は混ざらないようにする
-  state.sessionId += 1;
-  state.backgroundStatus = "idle";
-  state.backgroundError = null;
-  state.backgroundPromise = null;
-  state.waitingForRest = false;
-  waitingLoading.stop();
-  setupLoading.stop();
-  els.quizSection.classList.add("hidden");
-  els.summarySection.classList.add("hidden");
-  els.setupSection.classList.remove("hidden");
-  els.setupStatus.textContent = "";
-  renderWeaknessBox();
-}
-
-async function handleFilesSelected(fileList) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-
-  const addedPdfNames = [];
-  const addedTextParts = [];
-
-  for (const file of files) {
-    const isPdf =
-      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-
-    if (isPdf) {
-      const base64 = await fileToBase64(file);
-      const existsIndex = state.pdfFiles.findIndex((item) => item.name === file.name);
-      const pdfEntry = {
-        name: file.name,
-        mimeType: "application/pdf",
-        base64,
-      };
-      if (existsIndex >= 0) {
-        state.pdfFiles[existsIndex] = pdfEntry;
-      } else {
-        state.pdfFiles.push(pdfEntry);
-      }
-      addedPdfNames.push(file.name);
-    } else {
-      const content = await file.text();
-      addedTextParts.push(`--- ${file.name} ---\n${content}`);
-    }
-  }
-
-  if (addedTextParts.length > 0) {
-    const currentText = els.materialsText.value.trim();
-    const combined = addedTextParts.join("\n\n");
-    els.materialsText.value = currentText ? `${currentText}\n\n${combined}` : combined;
-  }
-
-  const totalPdfCount = state.pdfFiles.length;
-  if (totalPdfCount > 0 && addedTextParts.length > 0) {
-    els.fileStatus.textContent = `PDF計${totalPdfCount}件とテキスト${addedTextParts.length}件を読み込みました。`;
-  } else if (totalPdfCount > 0) {
-    const names = state.pdfFiles.map((f) => f.name).join("、");
-    els.fileStatus.textContent = `PDF（計${totalPdfCount}件: ${names}）を読み込みました（開始時に送信されます）。`;
-  } else {
-    els.fileStatus.textContent = `テキストファイル${addedTextParts.length}件を読み込みました。`;
-  }
-}
-
-// 初期化で例外が起きても開始ボタンが死なないよう、
-// イベント登録を先に行い、各初期化は個別に try/catch する。
-function safeInit(fn) {
-  try {
-    fn();
-  } catch (err) {
-    if (els.setupStatus) {
-      els.setupStatus.textContent = `初期化エラー: ${err.message}`;
-    }
-  }
-}
-
-if (els.startBtn) els.startBtn.addEventListener("click", startSession);
-if (els.submitAnswerBtn) els.submitAnswerBtn.addEventListener("click", handleAnswerSubmit);
-if (els.passBtn) els.passBtn.addEventListener("click", handlePass);
-if (els.nextQuestionBtn) els.nextQuestionBtn.addEventListener("click", handleNextStep);
-if (els.retryRestBtn) els.retryRestBtn.addEventListener("click", retryRestGeneration);
-if (els.resetBtn) els.resetBtn.addEventListener("click", resetToSetup);
-if (els.weaknessReviewBtn) els.weaknessReviewBtn.addEventListener("click", startWeaknessReview);
-if (els.retryWrongBtn) {
-  els.retryWrongBtn.addEventListener("click", startRetryWrong);
-}
-if (els.restartSameBtn) {
-  els.restartSameBtn.addEventListener("click", () => {
-    if (els.summaryStatus) els.summaryStatus.textContent = "";
-    startSession();
-  });
-}
-if (els.backToSetupBtn) {
-  els.backToSetupBtn.addEventListener("click", () => {
-    if (els.summaryStatus) els.summaryStatus.textContent = "";
-    resetToSetup();
-  });
-}
-if (els.clearFileBtn) {
-  els.clearFileBtn.addEventListener("click", clearSelectedFile);
-}
-if (els.weaknessStartBtn) {
-  els.weaknessStartBtn.addEventListener("click", startWeaknessMode);
-}
-if (els.weaknessSimilarBtn) {
-  els.weaknessSimilarBtn.addEventListener("click", startWeaknessSimilar);
-}
-if (els.weaknessClearBtn) {
-  els.weaknessClearBtn.addEventListener("click", clearWeaknessData);
-}
-if (els.fileInput) {
-  els.fileInput.multiple = true;
-  els.fileInput.addEventListener("change", async (e) => {
-    await handleFilesSelected(e.target.files);
-    e.target.value = "";
-  });
-}
-
-safeInit(injectMathStyles);
-safeInit(setupApiKeyAutoMode);
-safeInit(setupModeSelect);
-safeInit(renderWeaknessBox);
