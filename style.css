@@ -80,3 +80,10 @@ h1{font-size:28px;margin:8px 0 4px}
 .listen-stage{text-align:center;color:#bdbdbd;font-size:13px;margin:6px 0 0}
 .listen-detail{min-height:118px}
 #listen-step-btn{margin-top:16px}
+.legal-note{color:#8a8a8a;font-size:11px;line-height:1.7;padding:4px 6px 0}
+.legal-note p{margin:0 0 6px}
+.feedback-input{width:100%;background:#2a2a2a;color:#f5f5f5;border:1px solid #3a3a3a;border-radius:12px;padding:13px 14px;font-size:16px;font-family:inherit;resize:vertical}
+.feedback-input::placeholder{color:#888}
+.feedback-link{text-align:center;text-decoration:none;box-sizing:border-box}
+.backup-summary{background:#2a2a2a;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.7}
+.backup-file{display:block;width:100%;background:#2a2a2a;color:#f5f5f5;border:1px solid #3a3a3a;border-radius:12px;padding:13px 14px;font-size:15px;margin-bottom:12px}
