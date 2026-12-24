@@ -77,3 +77,6 @@ h1{font-size:28px;margin:8px 0 4px}
 .listen-example{line-height:1.7;text-align:center}
 .listen-example-ja{color:#bdbdbd;text-align:center;line-height:1.6}
 .listen-progress{text-align:center;color:#bdbdbd;font-size:14px}
+.listen-stage{text-align:center;color:#bdbdbd;font-size:13px;margin:6px 0 0}
+.listen-detail{min-height:118px}
+#listen-step-btn{margin-top:16px}
