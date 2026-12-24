@@ -21,10 +21,10 @@ let wbQuery = "";
 let wbShown = 50;
 const wbOpen = {};
 const listen = {
-  level: "all", range: "all", section: 0, pattern: "word-example",
-  shuffleOn: false, showMeaning: true,
-  list: [], index: 0, playing: false, paused: false, started: false,
-  token: 0, gapTimer: null, pendingNext: false
+  level: "all", range: "all", section: 0, mode: "auto",
+  shuffleOn: false, manualSpeak: false, stage: 1,
+  list: [], index: 0, playing: false, paused: false, started: false, finished: false,
+  token: 0, gapTimer: null, pendingAction: null
 };
 
 function $(id) { return document.getElementById(id); }
@@ -441,7 +441,7 @@ function currentQuizWord() {
     ? session.questions[session.index].word : null;
 }
 
-// ---------- 単語帳 ----------
+// ---------- 検索（一覧） ----------
 function wordbookFiltered() {
   const q = wbQuery.trim().toLowerCase();
   return WORDS.filter(w => {
@@ -519,7 +519,7 @@ function openWordbook() {
   showScreen("wordbook");
 }
 
-// ---------- リスニング ----------
+// ---------- 単語帳（2段階表示・自動再生／コマ送り） ----------
 function listenPool() {
   if (listen.range === "weak") {
     return Object.values(loadWeak()).filter(w =>
@@ -558,6 +558,9 @@ function renderListenSections() {
     box.appendChild(btn);
   }
 }
+function currentListenWord() {
+  return listen.list[listen.index] || null;
+}
 function updateListenPreview() {
   renderListenSections();
   const pool = listenPool();
@@ -565,32 +568,57 @@ function updateListenPreview() {
   $("listen-unsupported").classList.toggle("hidden", ok);
   let msg;
   if (listen.range === "weak" && pool.length === 0) {
-    msg = "苦手単語がまだありません。選手権で間違えた単語や、単語帳で🎯追加した単語がここに入ります。";
+    msg = "苦手単語がまだありません。選手権で間違えた単語や、検索で🎯追加した単語がここに入ります。";
   } else {
-    msg = "再生対象: " + pool.length + "語" + (listen.shuffleOn ? "（シャッフル）" : "");
+    msg = "学習対象: " + pool.length + "語" + (listen.shuffleOn ? "（シャッフル）" : "");
   }
   $("listen-count").textContent = msg;
-  $("listen-play-btn").disabled = !ok || pool.length === 0;
-  $("listen-prev-btn").disabled = !ok || pool.length === 0;
-  $("listen-next-btn").disabled = !ok || pool.length === 0;
+  updateListenControls();
+}
+function updateListenControls() {
+  const pool = listenPool();
+  const has = pool.length > 0;
+  const ok = speechAvailable();
+  const w = currentListenWord();
+  $("listen-play-btn").disabled = !ok || !has;
+  $("listen-step-btn").disabled = !has;
+  $("listen-prev-btn").disabled = !has || (!listen.finished && listen.index === 0 && listen.stage === 1);
+  $("listen-next-btn").disabled = !has || listen.finished ||
+    (listen.index >= listen.list.length - 1 && listen.stage === 2);
+  $("listen-speak-word-btn").disabled = !ok || !w;
+  $("listen-speak-example-btn").disabled = !ok || !w;
+  $("listen-play-btn").classList.toggle("hidden", listen.mode !== "auto");
+  $("listen-step-btn").classList.toggle("hidden", listen.mode !== "manual");
+  updateListenPlayBtn();
 }
 function renderListenCurrent() {
-  const w = listen.list[listen.index];
+  const w = currentListenWord();
+  const detail = $("listen-detail");
   if (!w) {
-    $("listen-progress").textContent = listen.started ? "再生が終わりました" : "再生ボタンを押すと始まります";
+    $("listen-progress").textContent = listen.finished
+      ? "学習が終わりました 🎉"
+      : (listenPool().length === 0 ? "学習対象の単語がありません"
+        : (listen.mode === "auto" ? "再生ボタンを押すと始まります" : "「意味を見る」で進めます"));
+    $("listen-stage").textContent = "";
     $("listen-word").textContent = "";
-    $("listen-pos").textContent = "";
-    $("listen-meaning").textContent = "";
-    $("listen-example").textContent = "";
-    $("listen-example-ja").textContent = "";
+    detail.classList.add("hidden");
+    $("listen-step-btn").textContent = listen.finished ? "最初から" : "意味を見る";
+    updateListenControls();
     return;
   }
   $("listen-progress").textContent = (listen.index + 1) + " / " + listen.list.length + "語目";
+  $("listen-stage").textContent = listen.stage === 1
+    ? "まず英単語だけ。意味を思い浮かべてみましょう"
+    : "意味と例文を確認しましょう";
   $("listen-word").textContent = w.word;
   $("listen-pos").textContent = (POS_LABEL[w.pos] || w.pos) + " ・ " + w.level + "点レベル";
-  $("listen-meaning").textContent = listen.showMeaning ? w.meaning : "";
+  $("listen-meaning").textContent = w.meaning;
   $("listen-example").textContent = w.example || "";
-  $("listen-example-ja").textContent = listen.showMeaning ? (w.exampleJa || "") : "";
+  $("listen-example-ja").textContent = w.exampleJa || "";
+  detail.classList.toggle("hidden", listen.stage !== 2);
+  $("listen-step-btn").textContent = listen.stage === 1 ? "意味を見る"
+    : (listen.index >= listen.list.length - 1 ? "終了する" : "次の単語");
+  updateListenControls();
 }
 function updateListenPlayBtn() {
   $("listen-play-btn").textContent = listen.playing && !listen.paused ? "⏸" : "▶";
@@ -602,121 +630,175 @@ function stopListening() {
   listen.token += 1;
   listen.playing = false;
   listen.paused = false;
-  listen.pendingNext = false;
+  listen.pendingAction = null;
   clearListenGap();
   stopSpeech();
   if ($("listen-play-btn")) updateListenPlayBtn();
 }
+function rebuildListenList() {
+  const pool = listenPool();
+  listen.list = listen.shuffleOn ? shuffle(pool) : pool.slice();
+  listen.index = 0;
+  listen.stage = 1;
+  listen.started = false;
+  listen.finished = false;
+}
 function resetListening() {
   stopListening();
-  listen.list = [];
-  listen.index = 0;
-  listen.started = false;
+  rebuildListenList();
   updateListenPreview();
   renderListenCurrent();
-  updateListenPlayBtn();
 }
 function listenRate() { return parseFloat($("listen-rate").value) || 0.9; }
 function listenGapMs() { return Math.round((parseFloat($("listen-gap").value) || 0) * 1000); }
-function speakListenCurrent() {
-  const w = listen.list[listen.index];
+function scheduleListenAction(action, token) {
+  listen.pendingAction = action;
+  clearListenGap();
+  listen.gapTimer = setTimeout(() => {
+    listen.gapTimer = null;
+    const act = listen.pendingAction;
+    listen.pendingAction = null;
+    if (token !== listen.token || !listen.playing || listen.paused) return;
+    if (act) act();
+  }, listenGapMs());
+}
+function speakAutoText(text, token, after) {
+  if (token !== listen.token || !listen.playing) return;
+  if (!text) { scheduleListenAction(after, token); return; }
+  const u = makeUtterance(text, listenRate());
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    if (token !== listen.token || !listen.playing) return;
+    scheduleListenAction(after, token);
+  };
+  u.onend = finish;
+  u.onerror = (e) => {
+    if (e && (e.error === "interrupted" || e.error === "canceled")) return;
+    finish();
+  };
+  window.speechSynthesis.speak(u);
+}
+function playAutoCurrent() {
+  const w = currentListenWord();
   if (!w) { finishListening(); return; }
+  listen.stage = 1;
   renderListenCurrent();
   const token = ++listen.token;
-  const texts = listen.pattern === "word" ? [w.word]
-    : listen.pattern === "example" ? [w.example]
-    : [w.word, w.example];
-  let i = 0;
-  const speakNext = () => {
-    if (token !== listen.token || !listen.playing) return;
-    if (i >= texts.length) {
-      listen.pendingNext = true;
-      listen.gapTimer = setTimeout(() => {
-        listen.gapTimer = null;
-        listen.pendingNext = false;
-        if (token !== listen.token || !listen.playing) return;
-        listen.index += 1;
-        if (listen.index >= listen.list.length) finishListening();
-        else speakListenCurrent();
-      }, listenGapMs());
-      return;
-    }
-    const u = makeUtterance(texts[i], listenRate());
-    i += 1;
-    u.onend = speakNext;
-    u.onerror = (e) => {
-      if (e && (e.error === "interrupted" || e.error === "canceled")) return;
-      speakNext();
-    };
-    window.speechSynthesis.speak(u);
-  };
-  speakNext();
+  speakAutoText(w.word, token, () => {
+    listen.stage = 2;
+    renderListenCurrent();
+    speakAutoText(w.example, token, () => {
+      listen.index += 1;
+      if (listen.index >= listen.list.length) finishListening();
+      else playAutoCurrent();
+    });
+  });
 }
 function finishListening() {
   listen.playing = false;
   listen.paused = false;
+  listen.pendingAction = null;
+  clearListenGap();
   listen.index = listen.list.length;
-  renderListenCurrent();
+  listen.finished = true;
   listen.started = false;
+  renderListenCurrent();
   updateListenPlayBtn();
 }
 function toggleListenPlay() {
-  if (!speechAvailable()) return;
+  if (listen.mode !== "auto" || !speechAvailable()) return;
   if (listen.playing && !listen.paused) {
     listen.paused = true;
     window.speechSynthesis.pause();
-    if (listen.gapTimer !== null) { clearListenGap(); }
+    clearListenGap();
     updateListenPlayBtn();
     return;
   }
   if (listen.playing && listen.paused) {
     listen.paused = false;
     window.speechSynthesis.resume();
-    if (listen.pendingNext && listen.gapTimer === null) {
-      const token = listen.token;
-      listen.gapTimer = setTimeout(() => {
-        listen.gapTimer = null;
-        listen.pendingNext = false;
-        if (token !== listen.token || !listen.playing) return;
-        listen.index += 1;
-        if (listen.index >= listen.list.length) finishListening();
-        else speakListenCurrent();
-      }, listenGapMs());
+    if (listen.pendingAction && listen.gapTimer === null) {
+      scheduleListenAction(listen.pendingAction, listen.token);
     }
     updateListenPlayBtn();
     return;
   }
-  const pool = listenPool();
-  if (!pool.length) { updateListenPreview(); return; }
-  listen.list = listen.shuffleOn ? shuffle(pool) : pool.slice();
-  listen.index = 0;
+  if (!listen.list.length || listen.finished) rebuildListenList();
+  if (!listen.list.length) { updateListenPreview(); renderListenCurrent(); return; }
   listen.playing = true;
   listen.paused = false;
   listen.started = true;
+  listen.finished = false;
   updateListenPlayBtn();
-  speakListenCurrent();
+  playAutoCurrent();
+}
+function maybeSpeakManual(text) {
+  if (listen.mode === "manual" && listen.manualSpeak && text) {
+    speakText(text, listenRate());
+  }
+}
+function manualStep() {
+  if (listen.mode !== "manual") return;
+  if (listen.finished) {
+    rebuildListenList();
+    renderListenCurrent();
+    const w = currentListenWord();
+    if (w) maybeSpeakManual(w.word);
+    return;
+  }
+  const w = currentListenWord();
+  if (!w) return;
+  listen.started = true;
+  if (listen.stage === 1) {
+    listen.stage = 2;
+    renderListenCurrent();
+    maybeSpeakManual(w.example);
+  } else if (listen.index >= listen.list.length - 1) {
+    finishListening();
+  } else {
+    listen.index += 1;
+    listen.stage = 1;
+    renderListenCurrent();
+    const next = currentListenWord();
+    if (next) maybeSpeakManual(next.word);
+  }
 }
 function stepListening(delta) {
   if (!listen.list.length) {
-    const pool = listenPool();
-    if (!pool.length) return;
-    listen.list = listen.shuffleOn ? shuffle(pool) : pool.slice();
-    listen.index = 0;
-    listen.started = true;
+    rebuildListenList();
     renderListenCurrent();
     return;
   }
-  const wasPlaying = listen.playing;
+  const wasPlaying = listen.mode === "auto" && listen.playing;
   stopListening();
-  listen.index = Math.max(0, Math.min(listen.list.length - 1, listen.index + delta));
+  if (listen.finished) {
+    listen.finished = false;
+    listen.index = delta < 0 ? listen.list.length - 1 : 0;
+  } else if (delta < 0 && listen.stage === 2 && listen.index === 0) {
+    listen.stage = 1;
+    renderListenCurrent();
+    return;
+  } else {
+    listen.index = Math.max(0, Math.min(listen.list.length - 1, listen.index + delta));
+  }
+  listen.stage = 1;
   listen.started = true;
   renderListenCurrent();
   if (wasPlaying) {
     listen.playing = true;
     listen.paused = false;
     updateListenPlayBtn();
-    speakListenCurrent();
+    playAutoCurrent();
+  } else if (listen.mode === "manual") {
+    const w = currentListenWord();
+    if (w) maybeSpeakManual(w.word);
   }
+}
+function setListenMode(mode) {
+  listen.mode = mode;
+  resetListening();
 }
 function openListening() {
   stopTimer();
@@ -746,16 +828,21 @@ function init() {
   $("wb-list").addEventListener("click", onWordbookClick);
   bindChips("listen-level-chips", "level", v => { listen.level = v; listen.section = 0; resetListening(); });
   bindChips("listen-range-chips", "range", v => { listen.range = v; listen.section = 0; resetListening(); });
-  bindChips("listen-pattern-chips", "pattern", v => { listen.pattern = v; });
+  bindChips("listen-mode-chips", "mode", v => { setListenMode(v); });
   $("listen-shuffle-btn").addEventListener("click", () => {
     listen.shuffleOn = !listen.shuffleOn;
     $("listen-shuffle-btn").classList.toggle("selected", listen.shuffleOn);
     resetListening();
   });
-  $("listen-meaning-btn").addEventListener("click", () => {
-    listen.showMeaning = !listen.showMeaning;
-    $("listen-meaning-btn").classList.toggle("selected", listen.showMeaning);
-    renderListenCurrent();
+  $("listen-manual-speak-btn").addEventListener("click", () => {
+    listen.manualSpeak = !listen.manualSpeak;
+    $("listen-manual-speak-btn").classList.toggle("selected", listen.manualSpeak);
+    if (listen.manualSpeak && listen.mode === "manual") {
+      const w = currentListenWord();
+      if (w) speakText(listen.stage === 2 ? w.example : w.word, listenRate());
+    } else if (!listen.manualSpeak) {
+      stopSpeech();
+    }
   });
   $("listen-rate").addEventListener("input", e => {
     $("listen-rate-val").textContent = parseFloat(e.target.value).toFixed(1) + "x";
@@ -764,6 +851,15 @@ function init() {
     $("listen-gap-val").textContent = e.target.value + "秒";
   });
   $("listen-play-btn").addEventListener("click", toggleListenPlay);
+  $("listen-step-btn").addEventListener("click", manualStep);
+  $("listen-speak-word-btn").addEventListener("click", () => {
+    const w = currentListenWord();
+    if (w) speakText(w.word, listenRate());
+  });
+  $("listen-speak-example-btn").addEventListener("click", () => {
+    const w = currentListenWord();
+    if (w) speakText(w.example, listenRate());
+  });
   $("listen-prev-btn").addEventListener("click", () => stepListening(-1));
   $("listen-next-btn").addEventListener("click", () => stepListening(1));
   $("q-speak-btn").addEventListener("click", () => {
