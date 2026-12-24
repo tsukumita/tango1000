@@ -39,3 +39,10 @@ h1{font-size:28px;margin:8px 0 4px}
 .result-line{text-align:center;font-size:18px;margin:8px 0}
 .hidden{display:none!important}
 .note{color:#bdbdbd;font-size:13px;line-height:1.6}
+.card h3{font-size:15px;margin:14px 0 8px;color:#f5f5f5}
+.record-row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#2a2a2a;border-radius:10px;padding:10px 12px;margin-bottom:6px;font-size:14px}
+.record-row .medal{font-size:18px;min-width:34px}
+.record-row .rec-score{font-weight:800;color:#e8a33d}
+.record-row .rec-meta{color:#bdbdbd;font-size:12px;text-align:right}
+.record-prev{background:#2a2a2a;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+.result-record{text-align:center;font-size:17px;font-weight:800;color:#e8a33d;margin:10px 0;min-height:22px}
