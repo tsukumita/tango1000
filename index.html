@@ -302,7 +302,7 @@ h1{font-size:28px;margin:8px 0 4px}
   <section id="screen-feedback" class="hidden">
     <div class="card">
       <h2>💬 フィードバック</h2>
-      <p class="note">種類を選んで内容を書いてください。「内容をコピーする」を押してからGitHubを開き、貼り付けて送信できます。</p>
+      <p class="note">種類を選んで内容を書いてください。この画面から直接送信できます。</p>
       <h3>種類</h3>
       <div class="chip-row" id="feedback-type-chips">
         <button class="chip selected" data-type="感想">感想</button>
@@ -311,10 +311,11 @@ h1{font-size:28px;margin:8px 0 4px}
       </div>
       <h3>内容</h3>
       <textarea class="feedback-input" id="feedback-text" rows="6" placeholder="例: 単語帳のコマ送りが使いやすいです／○○の画面でボタンが押しにくいです"></textarea>
-      <p class="note">氏名・メールアドレス・電話番号などの個人情報は入力しないでください。GitHubに投稿した内容は公開されます。</p>
-      <button class="big-btn" id="feedback-copy-btn">内容をコピーする</button>
+      <p class="note">送信した内容は開発者だけが見られます。</p>
+      <h3>返信用メールアドレス（任意）</h3>
+      <input class="feedback-input" id="feedback-email" type="email" placeholder="返信を希望する場合のみ">
+      <button class="big-btn" id="feedback-send-btn">送信する</button>
       <p class="note" id="feedback-status"></p>
-      <a class="sub-btn feedback-link" id="feedback-github-link" href="https://docs.google.com/forms/d/e/1FAIpQLSemjgaIJA2UdDC_fmDPV5ka9GUVj5y_O6IVL2uhN_swIUen7A/viewform" target="_blank" rel="noopener noreferrer">フィードバックを送る</a>
       <button class="sub-btn" id="feedback-home-btn">ホームに戻る</button>
     </div>
   </section>
@@ -1443,29 +1444,33 @@ function openFeedback() {
   $("feedback-status").textContent = "";
   showScreen("feedback");
 }
-async function copyFeedback() {
+async function sendFeedback() {
   const body = ($("feedback-text").value || "").trim();
   if (!body) {
     $("feedback-status").textContent = "内容を入力してください。";
     return;
   }
-  const text = buildFeedbackText();
+  const btn = $("feedback-send-btn");
+  btn.disabled = true;
+  $("feedback-status").textContent = "送信中です…";
+  const params = new URLSearchParams();
+  params.append("entry.987007091", buildFeedbackText());
+  const email = ($("feedback-email").value || "").trim();
+  if (email) params.append("entry.601693881", email);
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-    }
-    $("feedback-status").textContent = "コピーしました。下のボタンでGitHubを開き、貼り付けて送信してください。";
+    await fetch("https://docs.google.com/forms/d/e/1FAIpQLSemjgaIJA2UdDC_fmDPV5ka9GUVj5y_O6IVL2uhN_swIUen7A/formResponse", {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString()
+    });
+    $("feedback-status").textContent = "送信しました。ありがとうございます。";
+    $("feedback-text").value = "";
+    $("feedback-email").value = "";
   } catch (e) {
-    $("feedback-status").textContent = "コピーできませんでした。入力した内容を手動でコピーして、GitHubに貼り付けてください。";
+    $("feedback-status").textContent = "送信できませんでした。通信環境を確認して、もう一度お試しください。";
+  } finally {
+    btn.disabled = false;
   }
 }
 function init() {
@@ -1486,7 +1491,7 @@ function init() {
   $("listening-home-btn").addEventListener("click", goHome);
   $("feedback-btn").addEventListener("click", openFeedback);
   $("feedback-home-btn").addEventListener("click", goHome);
-  $("feedback-copy-btn").addEventListener("click", copyFeedback);
+  $("feedback-send-btn").addEventListener("click", sendFeedback);
   $("backup-btn").addEventListener("click", openBackup);
   $("backup-home-btn").addEventListener("click", goHome);
   $("backup-export-btn").addEventListener("click", exportBackup);
